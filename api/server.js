@@ -21,10 +21,10 @@ let users;
 try {
   users = JSON.parse(process.env.APP_USERS_JSON);
 } catch {
-  throw new Error('APP_USERS_JSON must be valid JSON. Use an array of household emails and bcrypt password hashes.');
+  throw new Error('APP_USERS_JSON must be valid JSON. Use an array of household usernames and bcrypt password hashes.');
 }
-if (!Array.isArray(users) || users.length < 1 || users.some(user => !user.email || !user.passwordHash)) {
-  throw new Error('APP_USERS_JSON must be a JSON array with email and bcrypt passwordHash for each household member.');
+if (!Array.isArray(users) || users.length < 1 || users.some(user => !(user.username || user.email) || !user.passwordHash)) {
+  throw new Error('APP_USERS_JSON must be a JSON array with username (or email) and bcrypt passwordHash for each household member.');
 }
 const app = express();
 app.disable('x-powered-by');
@@ -52,12 +52,12 @@ const Recipe = mongoose.model('Recipe', recipeSchema);
 
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
 app.post('/api/auth/login', limiter, async (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
+  const username = String(req.body?.username || req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
-  const user = users.find(candidate => candidate.email.trim().toLowerCase() === email);
+  const user = users.find(candidate => String(candidate.username || candidate.email).trim().toLowerCase() === username);
   const validPassword = await bcrypt.compare(password, user?.passwordHash || users[0].passwordHash);
-  if (!user || !validPassword) return res.status(401).json({ error: 'Email or password is incorrect.' });
-  const token = jwt.sign({ sub: email }, process.env.JWT_SECRET, { expiresIn: '8h', issuer: 'ourweek-api', audience: 'ourweek-app' });
+  if (!user || !validPassword) return res.status(401).json({ error: 'Username or password is incorrect.' });
+  const token = jwt.sign({ sub: username }, process.env.JWT_SECRET, { expiresIn: '8h', issuer: 'ourweek-api', audience: 'ourweek-app' });
   res.json({ token, expiresIn: 28800 });
 });
 

@@ -17,7 +17,12 @@ const categories = ['breakfast', 'lunch', 'dinner'];
 const tags = ['vegetarian', 'chicken', 'pork', 'beef', 'sweet', 'salad', 'soup', 'grill', 'fish', 'legumes', 'pasta', 'snack', 'other'];
 const categoryLabels = { breakfast: 'Закуска', lunch: 'Обяд', dinner: 'Вечеря' };
 const tagLabels = { vegetarian: 'Вегетарианско', chicken: 'Пилешко', pork: 'Свинско', beef: 'Телешко', sweet: 'Сладко', salad: 'Салати', soup: 'Супи', grill: 'Скара', fish: 'Риба', legumes: 'Бобови', pasta: 'Паста', snack: 'Закуски', other: 'Друго' };
-const users = JSON.parse(process.env.APP_USERS_JSON);
+let users;
+try {
+  users = JSON.parse(process.env.APP_USERS_JSON);
+} catch {
+  throw new Error('APP_USERS_JSON must be valid JSON. Use an array of household emails and bcrypt password hashes.');
+}
 if (!Array.isArray(users) || users.length < 1 || users.some(user => !user.email || !user.passwordHash)) {
   throw new Error('APP_USERS_JSON must be a JSON array with email and bcrypt passwordHash for each household member.');
 }

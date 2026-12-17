@@ -1,0 +1,120 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
+import { rateLimit } from 'express-rate-limit';
+
+const required = ['MONGODB_URI', 'WEB_ORIGIN', 'APP_USERS_JSON', 'JWT_SECRET'];
+for (const name of required) {
+  if (!process.env[name]) throw new Error(`Missing required environment variable: ${name}`);
+}
+if (process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must be at least 32 characters.');
+
+const categories = ['breakfast', 'lunch', 'dinner'];
+const tags = ['vegetarian', 'chicken', 'pork', 'beef', 'sweet', 'salad', 'soup', 'grill', 'fish', 'legumes', 'pasta', 'snack', 'other'];
+const categoryLabels = { breakfast: 'Закуска', lunch: 'Обяд', dinner: 'Вечеря' };
+const tagLabels = { vegetarian: 'Вегетарианско', chicken: 'Пилешко', pork: 'Свинско', beef: 'Телешко', sweet: 'Сладко', salad: 'Салати', soup: 'Супи', grill: 'Скара', fish: 'Риба', legumes: 'Бобови', pasta: 'Паста', snack: 'Закуски', other: 'Друго' };
+const users = JSON.parse(process.env.APP_USERS_JSON);
+if (!Array.isArray(users) || users.length < 1 || users.some(user => !user.email || !user.passwordHash)) {
+  throw new Error('APP_USERS_JSON must be a JSON array with email and bcrypt passwordHash for each household member.');
+}
+const app = express();
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({ origin: process.env.WEB_ORIGIN.split(',').map(value => value.trim()), methods: ['GET', 'POST', 'PUT', 'DELETE'], allowedHeaders: ['Content-Type', 'Authorization'] }));
+app.use(express.json({ limit: '100kb' }));
+
+const ingredientSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 100 },
+  quantity: { type: String, trim: true, default: '', maxlength: 60 }
+}, { _id: false });
+
+const recipeSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, minlength: 2, maxlength: 120 },
+  category: { type: String, required: true, enum: categories },
+  tags: { type: [{ type: String, enum: tags }], default: [] },
+  ingredients: { type: [ingredientSchema], default: [] },
+  instructions: { type: [{ type: String, trim: true, maxlength: 1000 }], default: [] },
+  servings: { type: Number, default: 2, min: 1, max: 30 },
+  source: { type: String, trim: true, default: '', maxlength: 300 }
+}, { timestamps: true, versionKey: false });
+recipeSchema.index({ name: 1 }, { unique: true });
+recipeSchema.index({ category: 1, tags: 1, name: 1 });
+const Recipe = mongoose.model('Recipe', recipeSchema);
+
+const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
+app.post('/api/auth/login', limiter, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  const user = users.find(candidate => candidate.email.trim().toLowerCase() === email);
+  const validPassword = await bcrypt.compare(password, user?.passwordHash || users[0].passwordHash);
+  if (!user || !validPassword) return res.status(401).json({ error: 'Email or password is incorrect.' });
+  const token = jwt.sign({ sub: email }, process.env.JWT_SECRET, { expiresIn: '8h', issuer: 'ourweek-api', audience: 'ourweek-app' });
+  res.json({ token, expiresIn: 28800 });
+});
+
+function requireLogin(req, res, next) {
+  const token = req.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return res.status(401).json({ error: 'Влезте, за да продължите.' });
+  try {
+    req.user = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'ourweek-api', audience: 'ourweek-app' });
+    next();
+  } catch {
+    res.status(401).json({ error: 'Сесията е изтекла. Влезте отново.' });
+  }
+}
+
+app.get('/api/health', (_req, res) => res.json({ ok: mongoose.connection.readyState === 1 }));
+app.get('/api/meta', (_req, res) => res.json({ categories: Object.entries(categoryLabels).map(([id, label]) => ({ id, label })), tags: Object.entries(tagLabels).map(([id, label]) => ({ id, label })) }));
+app.use('/api/recipes', requireLogin);
+app.get('/api/recipes', async (req, res, next) => {
+  try {
+    const filter = {};
+    if (categories.includes(req.query.category)) filter.category = req.query.category;
+    if (tags.includes(req.query.tag)) filter.tags = req.query.tag;
+    if (req.query.q) {
+      const safe = String(req.query.q).slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.name = { $regex: safe, $options: 'i' };
+    }
+    const recipes = await Recipe.find(filter).sort({ category: 1, name: 1 }).limit(200).lean();
+    res.json(recipes);
+  } catch (error) { next(error); }
+});
+
+app.post('/api/recipes', async (req, res, next) => {
+  try {
+    const recipe = await Recipe.create(req.body);
+    res.status(201).json(recipe);
+  } catch (error) { next(error); }
+});
+
+app.put('/api/recipes/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Невалиден идентификатор.' });
+    const recipe = await Recipe.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true, strict: 'throw' });
+    if (!recipe) return res.sendStatus(404);
+    res.json(recipe);
+  } catch (error) { next(error); }
+});
+
+app.delete('/api/recipes/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Невалиден идентификатор.' });
+    const result = await Recipe.findByIdAndDelete(req.params.id);
+    res.sendStatus(result ? 204 : 404);
+  } catch (error) { next(error); }
+});
+
+app.use((error, _req, res, _next) => {
+  if (error?.code === 11000) return res.status(409).json({ error: 'Вече има рецепта с това име.' });
+  if (error instanceof mongoose.Error.ValidationError || error instanceof mongoose.Error.CastError) return res.status(400).json({ error: error.message });
+  console.error(error);
+  res.status(500).json({ error: 'Възникна вътрешна грешка.' });
+});
+
+await mongoose.connect(process.env.MONGODB_URI);
+const port = Number(process.env.PORT || 3000);
+app.listen(port, () => console.log(`OurWeek API listening on port ${port}`));

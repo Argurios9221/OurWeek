@@ -1,0 +1,8 @@
+node_modules/
+api/node_modules/
+.env
+api/.env
+atlas-credentials.env
+dist/
+.DS_Store
+Thumbs.db

@@ -18,9 +18,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare static site files
+        run: |
+          mkdir site
+          cp index.html app.js styles.css manifest.webmanifest api-config.js site/
+      - name: Configure API endpoint
+        env:
+          OURWEEK_API_URL: ${{ vars.OURWEEK_API_URL }}
+        run: |
+          if [ -z "$OURWEEK_API_URL" ]; then
+            echo "::notice::Set the OURWEEK_API_URL repository variable to the Render API URL; the frontend currently keeps its local development URL."
+          else
+            if [[ ! "$OURWEEK_API_URL" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
+              echo "OURWEEK_API_URL must be an https origin without a path." >&2
+              exit 1
+            fi
+            printf "window.OURWEEK_API_URL = '%s';\n" "$OURWEEK_API_URL" > site/api-config.js
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4

@@ -22,7 +22,15 @@ The MongoDB URI, password hashes, and JWT secret belong only in the ignored loca
 
 ### Hosting
 
-GitHub Pages serves only the frontend. Deploy the API separately to a Node.js host, set the same environment variables there, and change `api-config.js` to the public API URL. Set `WEB_ORIGIN` to the exact Pages origin. Do not deploy the API until its production URL and frontend origin are set correctly.
+GitHub Pages serves only the frontend. GitHub Actions cannot run a persistent Node.js API; it can trigger API deployments to Render. The repository includes `render.yaml` for a free Render web service and a workflow that deploys it when API files change. Render's free service sleeps after 15 minutes without traffic, so its first request after inactivity can be slow.
+
+1. In Render, create a Blueprint from this repository and deploy `ourweek-api`. Enter `MONGODB_URI`, `APP_USERS_JSON`, and `JWT_SECRET` in the Render environment settings. Generate the two bcrypt hashes locally with `npm run hash-password`; never paste passwords into GitHub. Use `https://argurios9221.github.io` for `WEB_ORIGIN`.
+2. In Render's API service details, open **Connect → Outbound** and add the listed IP ranges to MongoDB Atlas **Network Access**. Atlas must allow the Render service to connect to the database.
+3. In Render's API service settings, create a Deploy Hook. In GitHub, add its URL as the repository Actions secret `RENDER_DEPLOY_HOOK_URL`.
+4. Set the GitHub Actions repository variable `OURWEEK_API_URL` to the API's HTTPS origin (for example, `https://ourweek-api.onrender.com`). This workflow injects it into `api-config.js` when Pages is deployed.
+5. Run the `Deploy weekly menu` workflow once from the Actions tab. Later pushes to `main` deploy the frontend; changes under `api/` also trigger the Render deploy hook.
+
+The API configuration and MongoDB credentials belong in Render's environment settings, not in GitHub files. Keep `api/.env` local and private.
 
 ## GitHub Pages
 

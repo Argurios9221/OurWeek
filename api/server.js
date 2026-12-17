@@ -72,8 +72,98 @@ function requireLogin(req, res, next) {
   }
 }
 
+const offerCategories = {
+  produce: 'Плодове и зеленчуци', meat: 'Месо и риба', dairy: 'Млечни и яйца',
+  bakery: 'Хляб и печива', pantry: 'Основни храни и замразени', drinks: 'Напитки',
+  household: 'За дома и лична грижа', other: 'Други оферти'
+};
+let offerCache;
+let offerCacheAt = 0;
+
+function classifyOffer(name, topic = '') {
+  const text = `${topic} ${name}`.toLocaleLowerCase('bg');
+  if (/мес|пилеш|свинск|телешк|говежд|кайма|надениц|колбас|шунк|бекон|риба|филе елена|луканк/.test(text)) return 'meat';
+  if (/мляко|сирене|кашкавал|масло|сметана|кисело|йогурт|яйц|извара|пудинг/.test(text)) return 'dairy';
+  if (/хляб|печив|банич|кроасан|козунак|торта|пекарн|питк|багет/.test(text)) return 'bakery';
+  if (/плод|зеленч|домати|краставиц|картоф|морков|чушк|банани|ябълк|мандарин|портокал|авокадо|салат|тиквич|лук|чесън|гъб|зеле|спанак/.test(text)) return 'produce';
+  if (/напит|вода|сок|кола|бира|пиво|вино|кафе|чай|енергий/.test(text)) return 'drinks';
+  if (/препарат|почист|пране|перил|тоалет|шампоан|козмет|паста за зъби|домаш|парксайд|parkside|дрех|пуловер|пантал|обув|играчк|градин|инструмент|кухненск/.test(text)) return 'household';
+  if (/ориз|боб|леща|паста|макарон|брашно|олио|захар|подправ|замраз|сладк|шоколад|бисквит|чипс|ядки|мед|консерва|сос|фурми/.test(text)) return 'pantry';
+  return 'other';
+}
+
+function formatOfferPrice(value) {
+  return Number.isFinite(Number(value)) ? `${new Intl.NumberFormat('bg-BG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value))} €` : '';
+}
+
+async function getCurrentOffers(forceRefresh = false) {
+  if (!forceRefresh && offerCache && Date.now() - offerCacheAt < 30 * 60 * 1000) return offerCache;
+  const todayText = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Sofia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const [year, month, day] = todayText.split('-').map(Number);
+  const today = new Date(Date.UTC(year, month - 1, day));
+  const weekday = today.getUTCDay();
+  const offset = weekday === 0 ? 0 : (6 - weekday + 7) % 7;
+  const saturday = weekday === 0 ? today : new Date(today.getTime() + offset * 86400000);
+  const sunday = weekday === 0 ? today : new Date(saturday.getTime() + 86400000);
+  const weekendStart = saturday.toISOString().slice(0, 10);
+  const weekendEnd = sunday.toISOString().slice(0, 10);
+  const headers = { 'User-Agent': 'OurWeek household shopping list (https://argurios9221.github.io/OurWeek/)' };
+  const offers = [];
+  let totalCatalog = 0;
+  let totalPages = 1;
+
+  for (let page = 1; page <= Math.min(totalPages, 20); page += 1) {
+    const url = new URL('https://epromocii.bg/wp-json/ebroshuri/v1/products');
+    url.search = new URLSearchParams({ store: 'lidl', current: '0', page: String(page), per_page: '60' }).toString();
+    const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('Lidl offer service is unavailable.');
+    const data = await response.json();
+    totalCatalog = Number(data.total || totalCatalog);
+    totalPages = Number(data.total_pages || totalPages);
+    const items = Array.isArray(data.items) ? data.items : [];
+    const normalized = items.map(item => {
+      const name = String(item.title || '').replace(/\s+-\s+Лидл$/i, '').trim();
+      const image = String(item.image_url || '');
+      const productUrl = String(item.url || '');
+      const imageHost = (() => { try { return new URL(image).hostname; } catch { return ''; } })();
+      const productHost = (() => { try { return new URL(productUrl).hostname; } catch { return ''; } })();
+      if (!name || imageHost !== 'epromocii.bg' || productHost !== 'epromocii.bg') return null;
+      const validFrom = String(item.valid_from || '');
+      const validTo = String(item.valid_to || '');
+      const category = classifyOffer(name, item.category_name || item.topic_name || '');
+      return {
+        name, category, image, url: productUrl,
+        topic: String(item.category_name || item.topic_name || ''),
+        measure: String(item.measure || ''), price: formatOfferPrice(item.price_eur),
+        previousPrice: formatOfferPrice(item.old_price_eur), validFrom, validTo,
+        validity: validFrom && validTo ? `Важи ${validFrom.split('-').reverse().join('.')} – ${validTo.split('-').reverse().join('.')}` : 'Провери периода в Lidl',
+        brochureUrl: String(item.brochure_page_url || item.brochure_url || '')
+      };
+    }).filter(Boolean);
+    for (const offer of normalized) {
+      if ((!offer.validFrom || offer.validFrom <= weekendEnd) && (!offer.validTo || offer.validTo >= weekendStart)) offers.push(offer);
+    }
+    if (items.length && items.every(item => item.valid_to && item.valid_to < weekendStart)) break;
+  }
+
+  offerCache = {
+    source: 'ePromocii', checkedAt: new Date().toISOString(),
+    weekend: { from: weekendStart, to: weekendEnd },
+    totalCatalog, weekendFiltered: true, offers
+  };
+  offerCacheAt = Date.now();
+  return offerCache;
+}
+
 app.get('/api/health', (_req, res) => res.json({ ok: mongoose.connection.readyState === 1 }));
 app.get('/api/meta', (_req, res) => res.json({ categories: Object.entries(categoryLabels).map(([id, label]) => ({ id, label })), tags: Object.entries(tagLabels).map(([id, label]) => ({ id, label })) }));
+app.get('/api/offers', requireLogin, async (req, res) => {
+  try { res.json(await getCurrentOffers(req.query.refresh === '1')); }
+  catch (error) {
+    console.error('Unable to refresh Lidl offers:', error.message);
+    res.status(502).json({ error: 'Не успяхме да заредим актуалната брошура. Отвори официалната брошура на Lidl.' });
+  }
+});
 app.use('/api/recipes', requireLogin);
 app.get('/api/recipes', async (req, res, next) => {
   try {

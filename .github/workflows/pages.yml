@@ -22,6 +22,7 @@ jobs:
         run: |
           mkdir site
           cp index.html app.js styles.css manifest.webmanifest api-config.js site/
+          cp -R assets site/
       - name: Configure API endpoint
         env:
           OURWEEK_API_URL: ${{ vars.OURWEEK_API_URL }}

@@ -3,19 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3f5ef">
+  <meta name="theme-color" content="#f6f7f4">
   <title>Нашата седмица — меню и пазар</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="top"><div><span class="eyebrow">ЗА ДВАМА · LIDL</span><h1>Нашата седмица</h1><p>Меню и списък за пазаруване на едно място.</p></div><div class="budget"><span>Седмичен бюджет</span><strong>130 €</strong></div></header>
-  <main>
-    <nav class="tabs" aria-label="Раздели"><button class="tab active" data-tab="menu">Меню</button><button class="tab" data-tab="recipes">Рецепти</button><button class="tab" data-tab="lidl">Lidl оферти <span id="offerCount">0</span></button><button class="tab" data-tab="shop">Списък за пазар <span id="countBadge">0</span></button></nav>
-    <section id="recipes" class="panel"><div class="section-head"><div><span class="eyebrow">НАШАТА КОЛЕКЦИЯ</span><h2>Рецепти и ястия</h2></div><button id="recipeLogout" class="quiet" hidden>Изход</button></div><form id="recipeLogin" class="recipe-login"><p>Влезте, за да виждате и редактирате семейната колекция.</p><input id="loginUsername" type="text" autocomplete="username" placeholder="Потребителско име" required><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Парола" required><button class="primary" type="submit">Вход</button><div id="loginError" role="status"></div></form><div id="recipeWorkspace" hidden><div class="recipe-filters"><select id="filterCategory"><option value="">Всички категории</option><option value="breakfast">Закуска</option><option value="lunch">Обяд</option><option value="dinner">Вечеря</option></select><select id="filterTag"><option value="">Всички тагове</option><option value="vegetarian">Вегетарианско</option><option value="chicken">Пилешко</option><option value="pork">Свинско</option><option value="beef">Телешко</option><option value="sweet">Сладко</option><option value="salad">Салати</option><option value="soup">Супи</option><option value="grill">Скара</option><option value="fish">Риба</option><option value="legumes">Бобови</option><option value="pasta">Паста</option><option value="snack">Закуски</option><option value="other">Друго</option></select></div><div id="recipeCards" class="recipe-cards"></div><form id="recipeForm" class="recipe-form"><h3>Добави ястие</h3><input id="recipeName" maxlength="120" placeholder="Име на ястието" required><select id="recipeCategory" required><option value="breakfast">Закуска</option><option value="lunch">Обяд</option><option value="dinner">Вечеря</option></select><select id="recipeTag" multiple aria-label="Тагове"><option value="vegetarian">Вегетарианско</option><option value="chicken">Пилешко</option><option value="pork">Свинско</option><option value="beef">Телешко</option><option value="sweet">Сладко</option><option value="salad">Салати</option><option value="soup">Супи</option><option value="grill">Скара</option><option value="fish">Риба</option><option value="legumes">Бобови</option><option value="pasta">Паста</option><option value="snack">Закуски</option><option value="other">Друго</option></select><textarea id="recipeIngredients" rows="5" placeholder="Съставки, по една на ред: продукт — количество"></textarea><textarea id="recipeInstructions" rows="4" placeholder="Стъпки за приготвяне, по една на ред"></textarea><button class="primary" type="submit">Запази в базата</button><p id="recipeMessage" role="status"></p></form></div></section>
-    <section id="menu" class="panel active"><div class="section-head"><div><span class="eyebrow">ПЛАН ЗА СЕДМИЦАТА</span><h2 id="weekTitle">Тази седмица</h2></div><button id="generate" class="primary">↻ Ново меню</button></div><p class="hint">Закуска, обяд и вечеря. Менюто се съобразява с предстоящото пазаруване през уикенда.</p><div id="mealGrid" class="meal-grid"></div><div class="actions"><button id="makeList" class="primary wide">Направи списък за пазар</button></div></section>
-    <section id="shop" class="panel"><div class="section-head"><div><span class="eyebrow">ЕДНО СЕДМИЧНО ПАЗАРУВАНЕ · LIDL</span><h2>Списък за пазар</h2></div><button id="clearChecks" class="quiet">Изчисти отметките</button></div><div id="shoppingList" class="shopping-list"></div><p id="emptyList" class="empty">Избери „Направи списък за пазар“, за да съберем продуктите от менюто.</p><form id="addItemForm" class="add-item"><input id="newItem" required maxlength="80" placeholder="Добави продукт ръчно…" aria-label="Нов продукт"><input id="newQty" maxlength="40" placeholder="Количество (по избор)" aria-label="Количество"><button class="primary" type="submit">Добави</button></form><div class="actions"><button id="copyList" class="secondary">Копирай списъка</button><a class="secondary keep-link" href="https://keep.google.com/" target="_blank" rel="noopener">Отвори Google Keep ↗</a></div><p class="hint">Провери актуалната <a href="https://www.lidl.bg/c/broshura/s10020060" target="_blank" rel="noopener">брошура на Lidl България</a> и <a href="https://www.lidl.bg/c/lidl-plus/s10021179" target="_blank" rel="noopener">Lidl Plus</a> за офертите, валидни през предстоящия уикенд.</p><p class="hint">Отметките се пазят на това устройство. Копирай списъка в Google Keep, за да го споделиш.</p></section>
-    <section id="lidl" class="panel"><div class="section-head"><div><span class="eyebrow">LIDL · ПРЕДСТОЯЩ УИКЕНД</span><h2>Оферти и промоции</h2></div><button id="loadOffers" class="secondary">Провери офертите ↗</button></div><p id="offerDates" class="hint"></p><div class="offer-links"><a href="https://www.lidl.bg/c/broshura/s10020060" target="_blank" rel="noopener">Брошура Lidl България ↗</a><a href="https://www.lidl.bg/c/lidl-plus/s10021179" target="_blank" rel="noopener">Оферти Lidl Plus ↗</a></div><div id="offerList" class="offer-list"></div><p class="hint">Добавяй продуктите, които харесваш, в общия списък за пазар. Офертите в Lidl Plus може да изискват активиране в приложението.</p></section>
-    <footer>Планът е ориентировъчен. Провери наличностите и цените в Lidl. Фонова снимка: <a href="https://commons.wikimedia.org/wiki/File:Innenansicht_Lidl.jpg" target="_blank" rel="noopener">Di’Medici / Wikimedia Commons (CC BY-SA 3.0)</a>.</footer>
-  </main><script src="api-config.js"></script><script src="app.js"></script>
-</body></html>
+  <section id="loginGate" class="login-gate" aria-labelledby="loginTitle">
+    <div class="login-photo" role="img" aria-label="Магазин Lidl в София"></div>
+    <div class="login-card">
+      <span class="brand-kicker">LIDL · НАШАТА СЕДМИЦА</span>
+      <h1 id="loginTitle">Добре дошли</h1>
+      <p>Влезте, за да отворите менюто, рецептите и списъка за пазар.</p>
+      <form id="recipeLogin" class="login-form">
+        <label for="loginUsername">Потребителско име</label>
+        <input id="loginUsername" type="text" autocomplete="username" required>
+        <label for="loginPassword">Парола</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" required>
+        <button class="primary" type="submit">Вход в приложението</button>
+        <p id="loginError" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </section>
+
+  <div id="appShell" hidden>
+    <header class="top">
+      <div><span class="eyebrow">ЗА ДВАМА · LIDL</span><h1>Нашата седмица</h1><p>Меню и списък за пазаруване на едно място.</p></div>
+      <div class="top-actions"><div class="budget"><span>Седмичен бюджет</span><strong>130 €</strong></div><button id="appLogout" class="quiet logout">Изход</button></div>
+    </header>
+    <main>
+      <nav class="tabs" aria-label="Раздели">
+        <button class="tab active" data-tab="menu">Меню</button>
+        <button class="tab" data-tab="recipes">Рецепти</button>
+        <button class="tab" data-tab="lidl">Lidl оферти <span id="offerCount">0</span></button>
+        <button class="tab" data-tab="shop">Списък за пазар <span id="countBadge">0</span></button>
+      </nav>
+      <section id="menu" class="panel active">
+        <div class="section-head"><div><span class="eyebrow">ПЛАН ЗА СЕДМИЦАТА</span><h2 id="weekTitle">Тази седмица</h2></div><button id="generate" class="primary">↻ Ново меню</button></div>
+        <p class="hint">Закуска, обяд и вечеря. Менюто се съобразява с предстоящото пазаруване през уикенда.</p>
+        <div id="mealGrid" class="meal-grid"></div>
+        <div class="actions"><button id="makeList" class="primary wide">Направи списък за пазар</button></div>
+      </section>
+      <section id="recipes" class="panel">
+        <div class="section-head"><div><span class="eyebrow">САМО ЯСТИЯТА ОТ МЕНЮТО</span><h2>Рецепти за тази седмица</h2></div></div>
+        <p class="hint">Показани са рецептите, които влизат в текущото седмично меню.</p>
+        <div class="recipe-filters"><select id="filterCategory" aria-label="Филтър по хранене"><option value="">Всички хранения</option><option value="breakfast">Закуска</option><option value="lunch">Обяд</option><option value="dinner">Вечеря</option></select><select id="filterTag" aria-label="Филтър по таг"><option value="">Всички тагове</option><option value="vegetarian">Вегетарианско</option><option value="chicken">Пилешко</option><option value="pork">Свинско</option><option value="beef">Телешко</option><option value="sweet">Сладко</option><option value="salad">Салати</option><option value="soup">Супи</option><option value="grill">Скара</option><option value="fish">Риба</option><option value="legumes">Бобови</option><option value="pasta">Паста</option><option value="snack">Закуски</option><option value="other">Друго</option></select></div>
+        <div id="recipeCards" class="recipe-cards"></div>
+        <form id="recipeForm" class="recipe-form"><h3>Добави ястие в колекцията</h3><input id="recipeName" maxlength="120" placeholder="Име на ястието" required><select id="recipeCategory" required><option value="breakfast">Закуска</option><option value="lunch">Обяд</option><option value="dinner">Вечеря</option></select><select id="recipeTag" multiple aria-label="Тагове"><option value="vegetarian">Вегетарианско</option><option value="chicken">Пилешко</option><option value="pork">Свинско</option><option value="beef">Телешко</option><option value="sweet">Сладко</option><option value="salad">Салати</option><option value="soup">Супи</option><option value="grill">Скара</option><option value="fish">Риба</option><option value="legumes">Бобови</option><option value="pasta">Паста</option><option value="snack">Закуски</option><option value="other">Друго</option></select><textarea id="recipeIngredients" rows="5" placeholder="Съставки, по една на ред: продукт — количество"></textarea><textarea id="recipeInstructions" rows="4" placeholder="Стъпки за приготвяне, по една на ред"></textarea><button class="primary" type="submit">Запази в базата</button><p id="recipeMessage" role="status"></p></form>
+      </section>
+      <section id="shop" class="panel">
+        <div class="section-head"><div><span class="eyebrow">ЕДНО СЕДМИЧНО ПАЗАРУВАНЕ · LIDL</span><h2>Списък за пазар</h2></div><button id="clearChecks" class="quiet">Изчисти отметките</button></div>
+        <div id="shoppingList" class="shopping-list"></div><p id="emptyList" class="empty">Избери „Направи списък за пазар“, за да съберем продуктите от менюто.</p>
+        <form id="addItemForm" class="add-item"><input id="newItem" required maxlength="80" placeholder="Добави продукт ръчно…" aria-label="Нов продукт"><input id="newQty" maxlength="40" placeholder="Количество (по избор)" aria-label="Количество"><select id="newCategory" aria-label="Категория"><option value="produce">Зеленчуци и плодове</option><option value="meat">Месо</option><option value="dairy">Млечни</option><option value="other">Други</option></select><button class="primary" type="submit">Добави</button></form>
+        <div class="actions"><button id="copyList" class="secondary">Копирай списъка</button><a class="secondary keep-link" href="https://keep.google.com/" target="_blank" rel="noopener">Отвори Google Keep ↗</a></div>
+        <p class="hint">Провери <a href="https://www.lidl.bg/c/broshura/s10020060" target="_blank" rel="noopener">брошурата на Lidl България</a> и <a href="https://www.lidl.bg/c/lidl-plus/s10021179" target="_blank" rel="noopener">Lidl Plus</a>.</p>
+      </section>
+      <section id="lidl" class="panel">
+        <div class="section-head"><div><span class="eyebrow">LIDL · ПРЕДСТОЯЩ УИКЕНД</span><h2>Оферти от брошурата</h2></div><button id="loadOffers" class="secondary">Обнови офертите</button></div>
+        <p id="offerDates" class="hint">Зареждаме актуалната брошура…</p>
+        <div class="offer-links"><a href="https://www.lidl.bg/c/broshura/s10020060" target="_blank" rel="noopener">Официална брошура Lidl ↗</a><a href="https://www.lidl.bg/c/lidl-plus/s10021179" target="_blank" rel="noopener">Lidl Plus ↗</a></div>
+        <div class="offer-controls"><input id="offerSearch" type="search" placeholder="Търси продукт…" aria-label="Търси оферта"><select id="offerCategoryFilter" aria-label="Категория оферти"><option value="">Всички категории</option><option value="produce">Плодове и зеленчуци</option><option value="meat">Месо и риба</option><option value="dairy">Млечни и яйца</option><option value="bakery">Хляб и печива</option><option value="pantry">Основни храни и замразени</option><option value="drinks">Напитки</option><option value="household">За дома и лична грижа</option><option value="other">Други оферти</option></select></div>
+        <p id="offerStatus" class="offer-status" role="status" aria-live="polite"></p><div id="offerList" class="offer-list"></div>
+        <p class="hint">Снимките и цените се зареждат от актуалната брошура. Провери конкретния срок и наличност в Lidl; някои оферти може да изискват активиране в Lidl Plus.</p>
+      </section>
+      <footer>Фонова снимка: <a href="https://commons.wikimedia.org/wiki/File:Lidl_sofia,_bulgaria,_2026.jpg" target="_blank" rel="noopener">магазин Lidl в София · Wikimedia Commons · CC0</a>. Данни за офертите: <a href="https://epromocii.bg/" target="_blank" rel="noopener">ePromocii</a>; проверявай условията в Lidl.</footer>
+    </main>
+  </div>
+  <script src="api-config.js"></script><script src="app.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-name: Deploy OurWeek API
+name: Validate OurWeek API for Render
 on:
   push:
     branches: [main]
@@ -10,15 +10,18 @@ on:
 permissions:
   contents: read
 jobs:
-  deploy:
+  validate:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Render deployment
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Install API dependencies
+        run: npm ci --prefix api
+      - name: Check JavaScript syntax
         run: |
-          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "::notice::Add the Render Deploy Hook URL as the RENDER_DEPLOY_HOOK_URL repository secret to enable API deployments."
-            exit 0
-          fi
-          curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK_URL"
+          node --check api/server.js
+          node --check app.js

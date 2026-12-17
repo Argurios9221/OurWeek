@@ -7,7 +7,7 @@ services:
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/health
-    autoDeploy: false
+    autoDeployTrigger: checksPass
     envVars:
       - key: MONGODB_URI
         sync: false

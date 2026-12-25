@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261225e">
+  <link rel="stylesheet" href="styles.css?v=20261225f">
 </head>
 <body>
   <div id="progress" class="progress" role="progressbar" aria-label="Зареждане" hidden></div>
@@ -59,11 +59,12 @@
       <section id="shop" class="panel">
         <div class="week-switch" role="group" aria-label="Седмица"></div>
         <div class="head"><div><h1>Списък за пазар</h1><p id="shopSummary"></p></div><button id="clearChecks" class="secondary">Изчисти отметките</button></div>
+        <div id="bill" class="bill" hidden></div>
         <p id="shopMissing" class="notice" hidden></p>
         <div id="shoppingList" class="shopping-list"></div>
         <form id="addItemForm" class="add-item"><input id="newItem" required maxlength="80" placeholder="Добави продукт" aria-label="Нов продукт"><input id="newQty" maxlength="40" placeholder="Количество" aria-label="Количество"><button class="primary" type="submit">Добави</button></form>
         <div class="actions"><button id="copyList" class="secondary">Копирай списъка</button><a class="secondary" href="https://keep.google.com/" target="_blank" rel="noopener">Отвори Google Keep</a></div>
-        <p class="hint">Количествата са за двама, за цялата седмица. Знакът ≈ значи, че броят или лъжиците са превърнати в средно тегло.</p>
+        <p class="hint">Количествата са за двама, за цялата седмица. Знакът ≈ значи, че броят или лъжиците са превърнати в средно тегло. Сметката брои цели опаковки по цените в брошурата; насипното се смята по тегло.</p>
       </section>
 
       <section id="recipes" class="panel">
@@ -89,6 +90,6 @@
 
   <footer class="credit">Снимка: <a href="https://commons.wikimedia.org/wiki/File:Somain_-_Lidl_(01).JPG" target="_blank" rel="noopener">Jérémy-Günther-Heinz Jähnick</a>, <a href="https://creativecommons.org/licenses/by-sa/3.0/deed.bg" target="_blank" rel="noopener">CC BY-SA 3.0</a>, изрязана</footer>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span></span><button type="button"></button></div>
-  <script src="api-config.js"></script><script src="logic.js?v=20261225e"></script><script src="app.js?v=20261225e"></script>
+  <script src="api-config.js"></script><script src="logic.js?v=20261225f"></script><script src="app.js?v=20261225f"></script>
 </body>
 </html>

@@ -312,16 +312,30 @@ function shoppingItems(id = weekId()) {
   const week = weekOf(id);
   const built = plan && recipesReady ? L.buildShopping(plan, recipes, weekOffers(id)) : { items: [], missing: [] };
   const done = new Set(week.checked);
-  const items = [...built.items, ...week.items.map(item => ({ ...item, manual: true, offer: item.offerUrl && offers?.find(offer => offer.url === item.offerUrl) }))];
+  const items = [...built.items, ...week.items.map(item => {
+    const offer = item.offerUrl && offers?.find(entry => entry.url === item.offerUrl);
+    return { ...item, manual: true, offer, cost: offer ? L.estimateCost(item.name, new Map(), offer) : null };
+  })];
   return { missing: built.missing, items: items.map(item => ({ ...item, done: done.has(item.id) })) };
 }
-const shopRow = item => `<div class="item${item.done ? ' done' : ''}"><label><input type="checkbox" data-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}><span>${escapeHtml(item.name)}${item.dishes?.length ? ` <i>(${escapeHtml(item.dishes.join(', '))})</i>` : ''}${item.offer && !item.done ? `<small><mark>${escapeHtml(item.offer.price)}</mark>${discountTag(item.offer)} ${item.manual ? '' : escapeHtml(item.offer.name)}</small>` : ''}</span><b>${escapeHtml(item.quantity)}</b></label>${item.manual ? `<button class="remove" data-id="${escapeHtml(item.id)}" aria-label="Махни ${escapeHtml(item.name)}">Махни</button>` : ''}</div>`;
+const euro = value => `${value.toLocaleString('bg-BG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+const costText = ({ cost }) => (!cost ? '' : `<small>${cost.packs > 1 ? `${cost.packs} × ${euro(cost.price)} = ${euro(cost.total)}` : cost.packs ? euro(cost.total) : `≈ ${euro(cost.total)}`}</small>`);
+function renderBill(items) {
+  const bill = L.estimateBill(items);
+  $('#bill').hidden = !bill.priced;
+  if (!bill.priced) return;
+  const taken = items.some(item => item.done);
+  const { unpriced } = bill;
+  $('#bill').innerHTML = `<h2>Предполагаема сметка</h2><strong>≈ ${euro(bill.total)}</strong>${taken ? `<p>Остава да вземете за около ${euro(bill.left)}</p>` : ''}<p>${unpriced.length ? `Сметнати са ${bill.priced} продукта по цените в брошурата. На касата ще е повече, защото там няма цена за: ${escapeHtml(unpriced.join(', '))}.` : 'Всички продукти имат цена в брошурата.'} Подправките не се броят.</p>`;
+}
+const shopRow = item => `<div class="item${item.done ? ' done' : ''}"><label><input type="checkbox" data-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}><span>${escapeHtml(item.name)}${item.dishes?.length ? ` <i>(${escapeHtml(item.dishes.join(', '))})</i>` : ''}${item.offer && !item.done ? `<small><mark>${escapeHtml(item.offer.price)}</mark>${discountTag(item.offer)} ${item.manual ? '' : escapeHtml(item.offer.name)}</small>` : ''}</span><b>${escapeHtml(item.quantity)}${item.done ? '' : costText(item)}</b></label>${item.manual ? `<button class="remove" data-id="${escapeHtml(item.id)}" aria-label="Махни ${escapeHtml(item.name)}">Махни</button>` : ''}</div>`;
 function renderShopping() {
   const { items, missing } = shoppingItems();
   const left = items.filter(item => !item.done && item.category !== 'spices').length;
   $('#countBadge').textContent = left;
   $('#countBadge').hidden = !left;
   $('#shopSummary').textContent = items.length ? `Остават ${left} продукта, без подправките.` : '';
+  renderBill(items);
   $('#shopMissing').hidden = !missing.length;
   $('#shopMissing').textContent = `Няма рецепта за: ${missing.join(', ')}. Продуктите им не са в списъка.`;
   const open = [...document.querySelectorAll('#shoppingList details[open]')].map(node => node.id);

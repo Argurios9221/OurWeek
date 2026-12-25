@@ -355,6 +355,43 @@
     return breakfast ? toPlan(names, mainNames(plan)) : toPlan(breakfastNames(plan), names);
   }
 
+  /* ---------- Prices from the brochure ---------- */
+  const priceOf = offer => offer?.priceValue || Number(String(offer?.price || '').replace(/[^\d,.]/g, '').replace(',', '.')) || 0;
+  // What one price buys: a pack of some size, or a kilogram / piece of loose goods.
+  function packOf(offer) {
+    const text = `${offer.measure || ''} ${offer.name || ''}`.toLocaleLowerCase('bg');
+    const perKilo = /цена за (?:kg|кг)/.test(text) || /^(?:kg|кг)\.?$/.test(String(offer.measure || '').trim().toLocaleLowerCase('bg'));
+    const found = text.match(/(?:(\d+)\s*x\s*)?(\d+(?:[.,]\d+)?)\s*(kg|кг|ml|мл|g|г|l|л|бр)(?![a-zа-я])/);
+    const factor = { kg: 1000, кг: 1000, l: 1000, л: 1000 }[found?.[3]] || 1;
+    const size = found ? (Number(found[1]) || 1) * Number(found[2].replace(',', '.')) * factor : 0;
+    const unit = found?.[3] === 'бр' ? 'piece' : 'g';
+    if (perKilo) return { perKilo, unit: 'g', size: unit === 'g' ? size : 0 };
+    return size ? { unit, size } : { unit: 'piece', size: 1 };
+  }
+  // Whole packs for packed goods, exact weight for loose ones. Millilitres count as grams.
+  function estimateCost(name, totals, offer) {
+    const price = priceOf(offer);
+    if (!price) return null;
+    const pack = packOf(offer);
+    let need = (totals.get('g')?.value || 0) + (totals.get('ml')?.value || 0);
+    let packs = 1;
+    if (pack.unit === 'piece') {
+      need = need && PIECES[name] ? need / PIECES[name][0] : 0;
+      need += totals.get('piece')?.value || 0;
+    }
+    if (pack.perKilo && !pack.size) return { total: price * (need || 1000) / 1000, packs: 0, price };
+    // A few grams over a pack are not worth another one.
+    if (need) packs = Math.max(1, Math.ceil(need / pack.size - 0.05));
+    else packs = Math.max(1, Math.ceil((totals.get('pack')?.value || 0) + (totals.get('jar')?.value || 0)));
+    return pack.perKilo ? { total: price * packs * pack.size / 1000, packs: 0, price } : { total: price * packs, packs, price };
+  }
+  // The bill for a list. Spices are left out: most of them are already at home.
+  function estimateBill(items) {
+    const counted = items.filter(item => item.category !== 'spices');
+    const sum = list => list.reduce((total, item) => total + (item.cost?.total || 0), 0);
+    return { total: sum(counted), left: sum(counted.filter(item => !item.done)), priced: counted.filter(item => item.cost).length, unpriced: counted.filter(item => !item.cost).map(item => item.name) };
+  }
+
   /* ---------- Shopping list for the whole week ---------- */
   function buildShopping(plan, recipes, offers = null) {
     const findOffer = offers?.length ? createOfferFinder(offers) : () => null;
@@ -378,7 +415,7 @@
         rows.set(name, row);
       }
     }
-    const items = [...rows.values()].map(row => ({ id: row.id, name: row.name, category: row.category, quantity: row.totals.size ? formatTotals(row.name, row.totals) : row.note, dishes: [...row.dishes], offer: findOffer(row.name) }));
+    const items = [...rows.values()].map(row => ({ row, offer: findOffer(row.name) })).map(({ row, offer }) => ({ id: row.id, name: row.name, category: row.category, quantity: row.totals.size ? formatTotals(row.name, row.totals) : row.note, dishes: [...row.dishes], offer, cost: offer ? estimateCost(row.name, row.totals, offer) : null }));
     items.sort((a, b) => a.name.localeCompare(b.name, 'bg'));
     return { items, missing };
   }
@@ -403,5 +440,5 @@
     }
   }
 
-  globalThis.OurWeek = { applyWeekOp, PEOPLE, DAYS, CATEGORIES, classify, canonicalName, measure, scaleQuantity, createMenu, swapDish, mainRuns, breakfastRuns, isFullWeek, planNames, buildShopping, dishGroup, coverage, createOfferFinder };
+  globalThis.OurWeek = { applyWeekOp, estimateCost, estimateBill, PEOPLE, DAYS, CATEGORIES, classify, canonicalName, measure, scaleQuantity, createMenu, swapDish, mainRuns, breakfastRuns, isFullWeek, planNames, buildShopping, dishGroup, coverage, createOfferFinder };
 })();

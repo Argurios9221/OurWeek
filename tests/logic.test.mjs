@@ -103,3 +103,23 @@ test('every built-in recipe can be shopped by amount', () => {
     for (const item of recipe.ingredients.filter(item => /\d/.test(item.quantity))) assert.ok(L.measure(item.name, item.quantity), `${recipe.name}: ${item.name} ${item.quantity}`);
   }
 });
+test('estimates the price in whole packs or by weight', () => {
+  const cost = (name, measure, price, unit, value, title = name) => {
+    const { total, packs } = L.estimateCost(name, new Map(unit ? [[unit, { value }]] : []), { name: title, measure, price });
+    return [Math.round(total * 100) / 100, packs];
+  };
+  assert.deepEqual(cost('Кайма', '500 g', '2,29 €', 'g', 1200), [6.87, 3]);
+  assert.deepEqual(cost('Кайма', '500 g/опаковка', '2,29 €', 'g', 1010), [4.58, 2]);
+  assert.deepEqual(cost('Карфиол', 'Цена за kg', '1,70 €', 'g', 1500), [2.55, 0]);
+  assert.deepEqual(cost('Лимони', 'кг', '0,84 €', 'g', 500), [0.42, 0]);
+  assert.deepEqual(cost('Яйца', '30 бр.', '4,79 €', 'piece', 35), [9.58, 2]);
+  assert.deepEqual(cost('Риба тон', '4 x 70 g', '2,69 €', 'g', 280), [2.69, 1]);
+  assert.deepEqual(cost('Прясно мляко', '1 l', '1,39 €', 'ml', 400), [1.39, 1]);
+  assert.deepEqual(cost('Кисело зеле', '2.7 kg', '3,79 €', 'g', 1000), [3.79, 1]);
+  assert.deepEqual(cost('Пуешко месо', '≈ 4.2 kg', '4,39 €', 'g', 800, 'Цяла пуйка Цена за kg ≈ 4.2 kg'), [18.44, 0]);
+  assert.deepEqual(cost('Сапун', '', '1,00 €'), [1, 1]);
+});
+test('the bill counts what is left and names products without a price', () => {
+  const bill = L.estimateBill([{ name: 'А', category: 'meat', cost: { total: 3 } }, { name: 'Б', category: 'meat', done: true, cost: { total: 2 } }, { name: 'В', category: 'produce' }, { name: 'Сол', category: 'spices', cost: { total: 9 } }]);
+  assert.deepEqual(bill, { total: 5, left: 3, priced: 2, unpriced: ['В'] });
+});

@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261225d">
+  <link rel="stylesheet" href="styles.css?v=20261225e">
 </head>
 <body>
   <div id="progress" class="progress" role="progressbar" aria-label="Зареждане" hidden></div>
@@ -46,6 +46,7 @@
         <div class="week-switch" role="group" aria-label="Седмица"></div>
         <div class="head"><div><h1>Меню</h1><p id="weekSummary" aria-live="polite"></p><p id="weekOffers" class="week-offers" role="status"></p></div>
           <button id="generate" class="light">Ново меню</button></div>
+        <details id="history" class="box history" hidden><summary id="historyTitle"></summary><div id="historyList"></div></details>
         <div id="week" class="week"></div>
         <div class="menu-tools">
           <label for="cooks">Готвене на седмица<select id="cooks"><option value="3">3 пъти</option><option value="4">4 пъти</option><option value="5">5 пъти</option></select></label>
@@ -88,6 +89,6 @@
 
   <footer class="credit">Снимка: <a href="https://commons.wikimedia.org/wiki/File:Somain_-_Lidl_(01).JPG" target="_blank" rel="noopener">Jérémy-Günther-Heinz Jähnick</a>, <a href="https://creativecommons.org/licenses/by-sa/3.0/deed.bg" target="_blank" rel="noopener">CC BY-SA 3.0</a>, изрязана</footer>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span></span><button type="button"></button></div>
-  <script src="api-config.js"></script><script src="logic.js?v=20261225d"></script><script src="app.js?v=20261225d"></script>
+  <script src="api-config.js"></script><script src="logic.js?v=20261225e"></script><script src="app.js?v=20261225e"></script>
 </body>
 </html>

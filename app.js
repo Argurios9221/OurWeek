@@ -170,12 +170,12 @@ function keptChecks(plan) {
   const [before, after] = [amounts(currentPlan()), amounts(plan)];
   return checked.filter(id => items.some(item => item.id === id) || (after.has(id) && after.get(id) === before.get(id)));
 }
-function setPlan(plan, message, cooks = weekCooks()) {
+function setPlan(plan, message, { cooks = weekCooks(), minor = false, checked: ticks = [] } = {}) {
   const id = weekId();
   const { plan: oldPlan, checked, cooks: oldCooks } = weekOf(id);
   if (!currentPlan()) return change({ type: 'plan', plan, cooks });
-  change({ type: 'plan', plan, cooks, checked: keptChecks(plan) });
-  toast(message, 'Върни', () => { state.cooks = oldCooks || state.cooks; change({ type: 'plan', plan: oldPlan, cooks: oldCooks, checked }, id); });
+  change({ type: 'plan', plan, cooks, minor, checked: [...new Set([...keptChecks(plan), ...ticks])] });
+  toast(message, 'Върни', () => { state.cooks = oldCooks || state.cooks; change({ type: 'plan', plan: oldPlan, cooks: oldCooks, checked, minor: true }, id); });
 }
 function makePlan(cooks) {
   const before = new Date(`${weekId()}T12:00:00`);
@@ -215,6 +215,24 @@ function renderReuse(id) {
   $('#reuse').innerHTML = '<option value="">Избери</option>' + weeks.map(key => `<option value="week:${key}">${weekDates(key)}</option>`).join('') + state.saved.map((item, index) => `<option value="saved:${index}">${escapeHtml(item.name)}</option>`).join('');
   $('#reuse').closest('label').hidden = !weeks.length && !state.saved.length;
 }
+// Menus that were replaced this week, newest first.
+function renderHistory(id) {
+  const history = (weekOf(id).history || []).filter(entry => L.isFullWeek(entry.plan));
+  $('#history').hidden = !history.length;
+  $('#historyTitle').textContent = `По-ранни менюта (${history.length})`;
+  $('#historyList').innerHTML = history.map((entry, index) => {
+    const time = new Date(entry.at).toLocaleString('bg-BG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    const bought = entry.checked?.length ? `, с ${entry.checked.length} ${entry.checked.length === 1 ? 'отметка' : 'отметки'} в списъка` : '';
+    return `<article><p>Сменено на ${time}${bought}</p><ul>${L.mainRuns(entry.plan).map(run => `<li><b>${L.DAYS[Math.floor(run.start / 2)]}, ${run.start % 2 ? 'вечеря' : 'обяд'}</b>${escapeHtml(run.name)}</li>`).join('')}</ul><p>Закуски: ${escapeHtml(L.breakfastRuns(entry.plan).map(run => run.name).join(', '))}</p><button class="secondary" data-index="${index}">Върни това меню</button></article>`;
+  }).join('');
+}
+$('#historyList').onclick = event => {
+  const index = event.target.closest('button')?.dataset.index;
+  const entry = index !== undefined && (weekOf(weekId()).history || []).filter(item => L.isFullWeek(item.plan))[index];
+  if (!entry) return;
+  $('#history').open = false;
+  setPlan(structuredClone(entry.plan), 'Менюто е върнато.', { cooks: entry.cooks, checked: entry.checked });
+};
 function renderMenu() {
   renderWeekSwitch();
   const id = weekId();
@@ -226,6 +244,7 @@ function renderMenu() {
   $('#generate').textContent = plan ? 'Ново меню' : 'Направи меню';
   $('#cooks').value = weekCooks();
   renderReuse(id);
+  renderHistory(id);
   if (!plan) {
     const waiting = loading && !failed;
     $('#weekSummary').textContent = waiting ? 'Подготвям менюто по промоциите в Lidl…' : !recipes.length ? 'Добави поне една закуска и едно основно ястие в „Рецепти“.' : 'Още няма меню за тази седмица.';
@@ -268,14 +287,14 @@ $('#week').onclick = event => {
   const swap = event.target.closest('.swap');
   if (!swap) return;
   const plan = L.swapDish(currentPlan(), swap.dataset.kind, Number(swap.dataset.start), recipes, { offers: weekOffers() });
-  if (plan) setPlan(plan, 'Ястието е сменено.');
+  if (plan) setPlan(plan, 'Ястието е сменено.', { minor: true });
   else toast('Няма друго подходящо ястие в колекцията.');
 };
 const weekendText = () => (weekend ? dateRange(new Date(`${weekend.from}T12:00:00`), new Date(`${weekend.to}T12:00:00`)) : 'уикенда');
 const discountTag = offer => (offer.discount ? `<em class="discount">−${offer.discount}%</em>` : '');
 function newMenu(cooks) {
   const plan = makePlan(cooks);
-  if (plan) setPlan(plan, 'Готово е ново меню.', cooks);
+  if (plan) setPlan(plan, 'Готово е ново меню. Старото е в „По-ранни менюта“.', { cooks });
   else toast('Добави поне една закуска и едно основно ястие.');
 }
 $('#generate').onclick = () => newMenu(weekCooks());
@@ -296,7 +315,7 @@ function shoppingItems(id = weekId()) {
   const items = [...built.items, ...week.items.map(item => ({ ...item, manual: true, offer: item.offerUrl && offers?.find(offer => offer.url === item.offerUrl) }))];
   return { missing: built.missing, items: items.map(item => ({ ...item, done: done.has(item.id) })) };
 }
-const shopRow = item => `<div class="item${item.done ? ' done' : ''}"><label><input type="checkbox" data-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}><span>${escapeHtml(item.name)}${item.offer && !item.done ? `<small><mark>${escapeHtml(item.offer.price)}</mark>${discountTag(item.offer)} ${item.manual ? '' : escapeHtml(item.offer.name)}</small>` : ''}</span><b>${escapeHtml(item.quantity)}</b></label>${item.manual ? `<button class="remove" data-id="${escapeHtml(item.id)}" aria-label="Махни ${escapeHtml(item.name)}">Махни</button>` : ''}</div>`;
+const shopRow = item => `<div class="item${item.done ? ' done' : ''}"><label><input type="checkbox" data-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}><span>${escapeHtml(item.name)}${item.dishes?.length ? ` <i>(${escapeHtml(item.dishes.join(', '))})</i>` : ''}${item.offer && !item.done ? `<small><mark>${escapeHtml(item.offer.price)}</mark>${discountTag(item.offer)} ${item.manual ? '' : escapeHtml(item.offer.name)}</small>` : ''}</span><b>${escapeHtml(item.quantity)}</b></label>${item.manual ? `<button class="remove" data-id="${escapeHtml(item.id)}" aria-label="Махни ${escapeHtml(item.name)}">Махни</button>` : ''}</div>`;
 function renderShopping() {
   const { items, missing } = shoppingItems();
   const left = items.filter(item => !item.done && item.category !== 'spices').length;
@@ -345,7 +364,7 @@ $('#copyList').onclick = async () => {
   if (!items.length) return;
   const text = L.CATEGORIES.map(({ id, label }) => {
     const group = items.filter(item => item.category === id && !item.done);
-    return group.length ? `${label}\n${group.map(item => `☐ ${item.name}${item.quantity ? `: ${item.quantity}` : ''}`).join('\n')}` : '';
+    return group.length ? `${label}\n${group.map(item => `☐ ${item.name}${item.quantity ? `: ${item.quantity}` : ''}${item.dishes?.length ? ` (${item.dishes.join(', ')})` : ''}`).join('\n')}` : '';
   }).filter(Boolean).join('\n\n');
   try { await navigator.clipboard.writeText(text); toast('Списъкът е копиран.'); } catch { toast('Браузърът не разреши копиране.'); }
 };

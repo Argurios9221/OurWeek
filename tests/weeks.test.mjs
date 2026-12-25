@@ -34,3 +34,13 @@ test('the page applies changes like the server', () => {
   assert.equal(week.cooks, 3);
   assert.equal(apply(week, { type: 'plan', plan: [], cooks: 5, onlyIfEmpty: true }), week);
 });
+test('a new menu keeps the replaced one with its ticks', () => {
+  const apply = globalThis.OurWeek.applyWeekOp;
+  const other = plan.map(day => ({ ...day, items: [['Закуска', 'В'], ['Обяд', 'Г'], ['Вечеря', 'Г']] }));
+  let week = apply({ plan, cooks: 4, checked: ['лук'], items: [] }, { type: 'plan', plan: other, cooks: 3 });
+  assert.deepEqual(week.history.map(entry => [entry.plan, entry.cooks, entry.checked]), [[plan, 4, ['лук']]]);
+  week = apply(week, { type: 'plan', plan, cooks: 4 });
+  assert.deepEqual(week.history.map(entry => entry.plan), [other]);
+  assert.equal(apply({ plan, checked: [], items: [] }, { type: 'plan', plan: other, minor: true }).history.length, 0);
+  assert.equal(weekUpdate({ type: 'plan', plan, minor: true }).archive, false);
+});

@@ -11,7 +11,7 @@ The current frontend is a static site. Open `index.html` in a browser or run it 
 
 The menu is for two people. Main dishes are cooked 3, 4 or 5 times a week and each covers consecutive meals. The shopping list scales every recipe by its `servings`, so new recipes need a correct serving count.
 
-Each week (keyed by its Monday) is one document in the `weeks` collection: menu, ticks and manually added products. It is shared by all signed-in devices. Changes show at once, are sent as small atomic updates (`api/weeks.js`), and wait in the browser when there is no connection. Open pages refresh every 15 seconds.
+Each week (keyed by its Monday) is one document in the `weeks` collection: menu, ticks and manually added products. It is shared by all signed-in devices. Changes show at once, are sent as small atomic updates (`api/weeks.js`), and wait in the browser when there is no connection. Open pages refresh every 15 seconds. A replaced menu moves to the week's `history` with its ticks (last 10) and can be restored; swapping one dish or undoing does not add to it.
 
 The brochure is for the coming weekend, so the menu for the following week is made from it automatically when that week is still empty.
 

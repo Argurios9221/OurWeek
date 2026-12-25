@@ -391,7 +391,14 @@
       case 'add': return week.items.some(item => item.id === op.item.id) ? week : { ...week, items: [...week.items, op.item] };
       case 'remove': return { ...week, items: week.items.filter(item => item.id !== op.id), checked: without(week.checked, op.id) };
       case 'uncheck': return { ...week, checked: [] };
-      case 'plan': return op.onlyIfEmpty && week.plan ? week : { ...week, plan: op.plan, cooks: op.cooks, checked: op.checked || [] };
+      case 'plan': {
+        if (op.onlyIfEmpty && week.plan) return week;
+        const key = JSON.stringify;
+        const archive = !op.minor && week.plan && key(week.plan) !== key(op.plan);
+        const others = (week.history || []).filter(entry => key(entry.plan) !== key(op.plan) && !(archive && key(entry.plan) === key(week.plan)));
+        const history = archive ? [{ plan: week.plan, cooks: week.cooks, checked: week.checked, at: new Date().toISOString() }, ...others].slice(0, 10) : others;
+        return { ...week, plan: op.plan, cooks: op.cooks, checked: op.checked || [], history };
+      }
       default: return week;
     }
   }

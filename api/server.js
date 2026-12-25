@@ -7,7 +7,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { rateLimit } from 'express-rate-limit';
 import { importRecipeFromUrl } from './recipe-import.js';
-import { RESERVE_USD, suggestRecipes } from './ai-recipes.js';
+import { RESERVE_USD, saveRecipes, suggestRecipes } from './ai-recipes.js';
 
 const required = ['MONGODB_URI', 'WEB_ORIGIN', 'APP_USERS_JSON', 'JWT_SECRET'];
 for (const name of required) {
@@ -260,7 +260,9 @@ async function runAiSearch() {
   try {
     const [{ offers }, saved] = await Promise.all([getCurrentOffers(), Recipe.find({}, 'name').lean()]);
     const food = offers.filter(offer => ['meat', 'dairy', 'produce', 'pantry'].includes(offer.category));
-    const recipes = await suggestRecipes({ offers: food, existing: saved.map(recipe => recipe.name), onCost: amount => { cost += amount; } });
+    const found = await suggestRecipes({ offers: food, existing: saved.map(recipe => recipe.name), onCost: amount => { cost += amount; } });
+    const recipes = await saveRecipes(found, recipe => Recipe.create(recipe));
+    if (found.length && !recipes.length) throw new Error('none of the found recipes could be saved');
     aiJob = { status: 'done', recipes };
   } catch (error) {
     console.error('AI recipe search failed:', error.message);

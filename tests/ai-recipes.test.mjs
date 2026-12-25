@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestRecipes } from '../api/ai-recipes.js';
+import { saveRecipes, suggestRecipes } from '../api/ai-recipes.js';
 
 const recipe = (name, sourceUrl) => ({ name, category: 'dinner', tags: ['beef', 'made-up'], servings: 4, ingredients: [{ name: 'Кайма', quantity: '500 г' }, { name: 'Ориз', quantity: '200 г' }], instructions: ['Сготви.'], sourceUrl, offers: ['Кайма 500 г', 'Няма такава'] });
 function fakeClient(responses) {
@@ -24,4 +24,10 @@ test('resumes a paused search, keeps only recipes with a real source and counts 
 });
 test('does not use an unfinished or refused answer', async () => {
   for (const stop_reason of ['refusal', 'max_tokens', 'schema_enforcement_failed']) await assert.rejects(suggestRecipes({ ...options, client: fakeClient([{ stop_reason, usage: {}, content: [] }]) }));
+});
+test('saves every found recipe even when one fails', async () => {
+  const stored = [];
+  const saved = await saveRecipes([{ name: 'А', offers: ['x'] }, { name: 'Б', offers: [] }, { name: 'В', offers: [] }], async item => { if (item.name === 'Б') throw new Error('duplicate'); stored.push(item); });
+  assert.deepEqual(stored, [{ name: 'А' }, { name: 'В' }]);
+  assert.deepEqual(saved.map(item => item.name), ['А', 'В']);
 });

@@ -376,31 +376,22 @@ async function checkAi() {
     if (!result.enabled) $('#aiMessage').textContent = 'Още не е включено: в Render липсва AI ключ.';
     else if (running) $('#aiMessage').textContent = 'Търся рецепти в интернет. Отнема няколко минути, можеш да разглеждаш останалото.';
     else if (result.status === 'error') $('#aiMessage').textContent = result.error;
-    else $('#aiMessage').textContent = `${result.status === 'done' && !result.recipes.length ? 'Не намерих подходящи нови рецепти. ' : ''}Изразходвани ${result.spentUsd.toLocaleString('bg-BG')} от ${result.budgetUsd} долара.`;
+    else $('#aiMessage').textContent = `${result.status !== 'done' ? '' : result.recipes.length ? `Запазени нови рецепти: ${result.recipes.length}. ` : 'Не намерих подходящи нови рецепти. '}Изразходвани ${result.spentUsd.toLocaleString('bg-BG')} от ${result.budgetUsd} долара.`;
     aiFound = result.status === 'done' ? result.recipes : [];
     renderAi();
+    // The server has already saved them; bring them into the menu suggestions.
+    if (aiFound.some(found => !recipes.some(recipe => recipe.name === found.name))) await loadRecipes();
     if (running) aiTimer = setTimeout(checkAi, 6000);
   } catch (error) { if (error.status !== 401) $('#aiMessage').textContent = error.message; }
 }
 function renderAi() {
-  const saved = new Set(recipes.map(recipe => recipe.name));
-  $('#aiResults').innerHTML = aiFound.map((recipe, index) => `<details class="recipe-card"><summary><strong>${escapeHtml(recipe.name)}</strong><span>${recipe.servings} порции${recipe.offers.length ? `. От брошурата: ${escapeHtml(recipe.offers.join('; '))}` : ''}</span></summary><ul>${recipe.ingredients.map(item => `<li>${escapeHtml(item.name)}<b>${escapeHtml(item.quantity)}</b></li>`).join('')}</ul><ol>${recipe.instructions.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol><p><a href="${escapeHtml(recipe.source)}" target="_blank" rel="noopener noreferrer">Виж оригиналната рецепта</a></p><button class="primary" data-index="${index}"${saved.has(recipe.name) ? ' disabled' : ''}>${saved.has(recipe.name) ? 'Добавена' : 'Добави в колекцията'}</button></details>`).join('');
+  $('#aiResults').innerHTML = aiFound.map(recipe => `<details class="recipe-card"><summary><strong>${escapeHtml(recipe.name)}</strong><span>${recipe.servings} порции${recipe.offers.length ? `. От брошурата: ${escapeHtml(recipe.offers.join('; '))}` : ''}</span></summary><ul>${recipe.ingredients.map(item => `<li>${escapeHtml(item.name)}<b>${escapeHtml(item.quantity)}</b></li>`).join('')}</ul><ol>${recipe.instructions.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol><p><a href="${escapeHtml(recipe.source)}" target="_blank" rel="noopener noreferrer">Виж оригиналната рецепта</a></p></details>`).join('');
 }
 $('#aiSearch').onclick = async () => {
   $('#aiSearch').disabled = true;
   try { await api('/api/ai', { method: 'POST' }); await checkAi(); }
   catch (error) { $('#aiMessage').textContent = error.message; $('#aiSearch').disabled = false; }
 };
-$('#aiResults').onclick = event => {
-  const button = event.target.closest('button');
-  if (!button) return;
-  const { offers: _offers, ...recipe } = aiFound[button.dataset.index];
-  withBusy(button, 'Запазвам…', async () => {
-    try { afterAdding(await api('/api/recipes', { method: 'POST', body: JSON.stringify(recipe) })); toast(`„${recipe.name}“ вече може да влезе в менюто.`); }
-    catch (error) { toast(error.message); }
-  }).then(renderAi);
-};
-
 /* ---------- Offers ---------- */
 $('#offerCategoryFilter').innerHTML = '<option value="">Всички категории</option>' + Object.entries(offerLabels).map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
 function renderOffers() {

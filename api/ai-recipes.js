@@ -80,3 +80,13 @@ export async function suggestRecipes({ offers, existing, client = new Anthropic(
     // A source the search never returned would be invented.
     && recipe.source.length <= 300 && pages.has(normalizeUrl(recipe.source)));
 }
+
+// Saves each recipe on its own, so one bad or duplicate recipe does not lose the others.
+export async function saveRecipes(found, create) {
+  const saved = [];
+  for (const { offers, ...recipe } of found) {
+    try { await create(recipe); saved.push({ ...recipe, offers }); }
+    catch (error) { console.error(`AI recipe "${recipe.name}" was not saved:`, error.message); }
+  }
+  return saved;
+}

@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261225b">
+  <link rel="stylesheet" href="styles.css?v=20261225c">
 </head>
 <body>
   <div id="progress" class="progress" role="progressbar" aria-label="Зареждане" hidden></div>
@@ -64,7 +64,7 @@
 
       <section id="recipes" class="panel">
         <div class="head"><div><h1>Рецепти</h1><p>Количествата за тази седмица вече са преизчислени за порциите, които готвите.</p></div></div>
-        <section class="ai" aria-labelledby="aiTitle"><div><h2 id="aiTitle">Нови рецепти по промоциите</h2><p id="aiMessage" role="status" aria-live="polite">AI търси в интернет ястия с продуктите от брошурата.</p></div><button id="aiSearch" class="primary">Потърси с AI</button><div id="aiResults"></div></section>
+        <section class="ai" aria-labelledby="aiTitle"><div><h2 id="aiTitle">Нови рецепти по промоциите</h2><p id="aiMessage" role="status" aria-live="polite">AI търси в интернет ястия с продуктите от брошурата и ги запазва в колекцията.</p></div><button id="aiSearch" class="primary">Потърси с AI</button><div id="aiResults"></div></section>
         <div class="filters"><select id="filterScope" aria-label="Кои рецепти"><option value="week">От това меню</option><option value="all">Цялата колекция</option></select><select id="filterCategory" aria-label="Филтър по хранене"><option value="">Всички хранения</option><option value="breakfast">Закуска</option><option value="lunch">Обяд</option><option value="dinner">Вечеря</option></select><select id="filterTag" aria-label="Филтър по таг"><option value="">Всички тагове</option><option value="vegetarian">Вегетарианско</option><option value="chicken">Пилешко</option><option value="pork">Свинско</option><option value="beef">Телешко</option><option value="sweet">Сладко</option><option value="salad">Салати</option><option value="soup">Супи</option><option value="grill">Скара</option><option value="fish">Риба</option><option value="legumes">Бобови</option><option value="pasta">Паста</option><option value="snack">Закуски</option><option value="other">Друго</option></select></div>
         <div id="recipeCards" class="recipe-cards"></div>
         <details class="box"><summary>Добави рецепта от интернет</summary>
@@ -86,6 +86,6 @@
   <dialog id="variantDialog" class="wide" aria-labelledby="variantTitle"><div class="head"><div><h2 id="variantTitle">Избери меню</h2><p id="variantInfo"></p></div><button type="button" id="variantClose" class="secondary">Затвори</button></div><div id="variants" class="variants"></div><button type="button" id="variantMore" class="secondary">Други варианти</button></dialog>
   <dialog id="saveDialog" aria-labelledby="saveTitle"><form id="saveForm" class="form"><h2 id="saveTitle">Запази менюто</h2><label for="menuName">Име</label><input id="menuName" minlength="2" maxlength="60" required><p id="saveMessage" class="message" role="status"></p><div class="actions"><button type="button" id="saveCancel" class="secondary">Отказ</button><button class="primary" type="submit">Запази и отвори списъка</button></div></form></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span></span><button type="button"></button></div>
-  <script src="api-config.js"></script><script src="logic.js?v=20261225b"></script><script src="app.js?v=20261225b"></script>
+  <script src="api-config.js"></script><script src="logic.js?v=20261225c"></script><script src="app.js?v=20261225c"></script>
 </body>
 </html>

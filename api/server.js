@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { rateLimit } from 'express-rate-limit';
 import { importRecipeFromUrl } from './recipe-import.js';
+import { RESERVE_USD, suggestRecipes } from './ai-recipes.js';
 
 const required = ['MONGODB_URI', 'WEB_ORIGIN', 'APP_USERS_JSON', 'JWT_SECRET'];
 for (const name of required) {
@@ -83,7 +84,16 @@ const offerCategories = {
 let offerCache;
 let offerCacheAt = 0;
 
+// The catalogue's own category is more reliable than words in the product name.
+const sourceCategories = [
+  [/^(?:месо|риба)/, 'meat'], [/^млечни/, 'dairy'], [/^плодове/, 'produce'], [/^хляб/, 'bakery'],
+  [/^(?:основни|готови|замразени|сладки)/, 'pantry'], [/напитки/, 'drinks'],
+  [/^(?:почистване|дом |дом$|козметика|бебешки|мебели|градина|електроинструменти|техника|дрехи|играчки|спорт|стоки)/, 'household']
+];
+
 function classifyOffer(name, topic = '') {
+  const source = sourceCategories.find(([pattern]) => pattern.test(topic.toLocaleLowerCase('bg')))?.[1];
+  if (source) return source;
   const text = `${topic} ${name}`.toLocaleLowerCase('bg');
   if (/(?<!\p{L})мес(?:о|н)|пилеш|свинск|телешк|говежд|кайма|надениц|колбас|шунк|бекон|риба|филе елена|луканк/u.test(text)) return 'meat';
   if (/фъстъчено масло|слънчогледово|кокосов|зехтин|смес за/.test(text)) return 'pantry';
@@ -98,11 +108,18 @@ function classifyOffer(name, topic = '') {
 }
 
 function formatOfferPrice(value) {
-  return Number.isFinite(Number(value)) ? `${new Intl.NumberFormat('bg-BG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value))} €` : '';
+  return Number(value) > 0 ? `${new Intl.NumberFormat('bg-BG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value))} €` : '';
 }
 
-async function getCurrentOffers(forceRefresh = false) {
-  if (!forceRefresh && offerCache && Date.now() - offerCacheAt < 30 * 60 * 1000) return offerCache;
+let offerRequest;
+// Two phones opening the app together share one download.
+function getCurrentOffers(forceRefresh = false) {
+  if (!forceRefresh && offerCache && Date.now() - offerCacheAt < 30 * 60 * 1000) return Promise.resolve(offerCache);
+  offerRequest ||= downloadOffers().finally(() => { offerRequest = undefined; });
+  return offerRequest;
+}
+
+async function downloadOffers() {
   const todayText = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Sofia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const [year, month, day] = todayText.split('-').map(Number);
   const today = new Date(Date.UTC(year, month - 1, day));
@@ -117,7 +134,7 @@ async function getCurrentOffers(forceRefresh = false) {
   let totalCatalog = 0;
   let totalPages = 1;
 
-  for (let page = 1; page <= Math.min(totalPages, 20); page += 1) {
+  const loadPage = async page => {
     const url = new URL('https://epromocii.bg/wp-json/ebroshuri/v1/products');
     url.search = new URLSearchParams({ store: 'lidl', current: '0', page: String(page), per_page: '60' }).toString();
     const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
@@ -125,7 +142,18 @@ async function getCurrentOffers(forceRefresh = false) {
     const data = await response.json();
     totalCatalog = Number(data.total || totalCatalog);
     totalPages = Number(data.total_pages || totalPages);
-    const items = Array.isArray(data.items) ? data.items : [];
+    return Array.isArray(data.items) ? data.items : [];
+  };
+  const pages = [await loadPage(1)];
+  // Newest offers come first; stop at the first page where everything has expired.
+  const expired = items => items.length > 0 && items.every(item => item.valid_to && item.valid_to < weekendStart);
+  while (pages.length < Math.min(totalPages, 20) && !pages.some(expired)) {
+    const next = Array.from({ length: Math.min(4, Math.min(totalPages, 20) - pages.length) }, (_, index) => pages.length + 1 + index);
+    pages.push(...await Promise.all(next.map(loadPage)));
+  }
+
+  const seen = new Set();
+  for (const items of pages) {
     const normalized = items.map(item => {
       const name = String(item.title || '').replace(/\s+-\s+Лидл$/i, '').trim();
       const image = String(item.image_url || '');
@@ -137,7 +165,8 @@ async function getCurrentOffers(forceRefresh = false) {
       const validTo = String(item.valid_to || '');
       const category = classifyOffer(name, item.category_name || item.topic_name || '');
       return {
-        name, category, image, url: productUrl,
+        name, category, image, url: productUrl, unitPrice: Number(item.unit_price_eur) || null, unit: String(item.unit_price_unit || ''),
+        discount: Number(item.old_price_eur) > Number(item.price_eur) ? Math.round((1 - item.price_eur / item.old_price_eur) * 100) : 0,
         topic: String(item.category_name || item.topic_name || ''),
         measure: String(item.measure || ''), price: formatOfferPrice(item.price_eur),
         previousPrice: formatOfferPrice(item.old_price_eur), validFrom, validTo,
@@ -146,9 +175,8 @@ async function getCurrentOffers(forceRefresh = false) {
       };
     }).filter(Boolean);
     for (const offer of normalized) {
-      if ((!offer.validFrom || offer.validFrom <= weekendEnd) && (!offer.validTo || offer.validTo >= weekendStart)) offers.push(offer);
+      if ((!offer.validFrom || offer.validFrom <= weekendEnd) && (!offer.validTo || offer.validTo >= weekendStart) && !seen.has(offer.url)) { seen.add(offer.url); offers.push(offer); }
     }
-    if (items.length && items.every(item => item.valid_to && item.valid_to < weekendStart)) break;
   }
 
   offerCache = {
@@ -220,6 +248,47 @@ app.delete('/api/recipes/:id', async (req, res, next) => {
     const result = await Recipe.findByIdAndDelete(req.params.id);
     res.sendStatus(result ? 204 : 404);
   } catch (error) { next(error); }
+});
+
+/* AI recipe search. It runs in the background because it can take minutes. */
+const AI_BUDGET_USD = Number(process.env.AI_BUDGET_USD || 20);
+const AiUsage = mongoose.model('AiUsage', new mongoose.Schema({ _id: String, spentUsd: { type: Number, default: 0 } }, { versionKey: false }));
+let aiJob = { status: 'idle' };
+
+async function runAiSearch() {
+  let cost = 0;
+  try {
+    const [{ offers }, saved] = await Promise.all([getCurrentOffers(), Recipe.find({}, 'name').lean()]);
+    const food = offers.filter(offer => ['meat', 'dairy', 'produce', 'pantry'].includes(offer.category));
+    const recipes = await suggestRecipes({ offers: food, existing: saved.map(recipe => recipe.name), onCost: amount => { cost += amount; } });
+    aiJob = { status: 'done', recipes };
+  } catch (error) {
+    console.error('AI recipe search failed:', error.message);
+    aiJob = { status: 'error', error: 'Търсенето с AI не успя. Опитай отново по-късно.' };
+    // The cost of an interrupted request is unknown, so keep the whole reserve.
+    cost = Math.max(cost, error.name === 'APIConnectionTimeoutError' ? RESERVE_USD : cost);
+  }
+  await AiUsage.updateOne({ _id: 'total' }, { $inc: { spentUsd: cost - RESERVE_USD } }).catch(error => console.error('Unable to record AI cost:', error.message));
+}
+
+app.get('/api/ai', requireLogin, async (_req, res, next) => {
+  try {
+    const usage = await AiUsage.findById('total').lean();
+    res.json({ ...aiJob, enabled: Boolean(process.env.ANTHROPIC_API_KEY), spentUsd: Math.round((usage?.spentUsd || 0) * 100) / 100, budgetUsd: AI_BUDGET_USD });
+  } catch (error) { next(error); }
+});
+app.post('/api/ai', requireLogin, async (_req, res, next) => {
+  if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: 'Търсенето с AI още не е включено.' });
+  if (aiJob.status === 'running') return res.status(202).json(aiJob);
+  const previous = aiJob;
+  aiJob = { status: 'running' };
+  try {
+    await AiUsage.updateOne({ _id: 'total' }, { $setOnInsert: { spentUsd: 0 } }, { upsert: true });
+    const reserved = await AiUsage.updateOne({ _id: 'total', spentUsd: { $lte: AI_BUDGET_USD - RESERVE_USD } }, { $inc: { spentUsd: RESERVE_USD } });
+    if (!reserved.modifiedCount) { aiJob = previous; return res.status(402).json({ error: 'Бюджетът за AI е изчерпан.' }); }
+    runAiSearch();
+    res.status(202).json(aiJob);
+  } catch (error) { aiJob = previous; next(error); }
 });
 
 app.use((error, _req, res, _next) => {

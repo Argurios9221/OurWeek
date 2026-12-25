@@ -37,6 +37,7 @@
     [/^(?:яйца|яйце|жълтъ(?:к|ци)|яйчни жълтъци)$/, 'Яйца'], [/^(?:смесена )?кайма$/, 'Кайма'],
     [/^(?:бяло |бяло саламурено )?сирене$/, 'Бяло сирене'], [/^(?:прясно )?зеле$/, 'Зеле'],
     [/^слайс(?:ове)? за сандвичи$/, 'Слайс за сандвичи'], [/^хляб(?: със семена)?$/, 'Хляб'],
+    [/^(?:кафява |зелена |червена )?леща$/, 'Леща'], [/^(?:зрял |бял )?боб$/, 'Боб'],
     [/^пилешко(?: месо)?$/, 'Пилешко месо'], [/^свинско(?: месо| за готвене)?$/, 'Свинско месо']
   ];
   function canonicalName(name) {
@@ -162,6 +163,59 @@
     return `${/^по /i.test(source) ? 'по ' : ''}${number} ${label}`.trim();
   }
 
+  /* ---------- Lidl offers ---------- */
+  // [ingredient, offer title, offer titles that only look similar]
+  const OFFER_MATCHES = [
+    ['кайма', 'кайма'], ['пилешко|пиле(?!\\p{L})', '(?:пилешк\\p{L}+|пиле) (?:филе|гърди|бут|месо|крил|пълн)|прясно пиле|цяло пиле', 'пушен|печен|салам|шунка'],
+    ['пуешко|пуйка', '(?:цяла )?пуйка|пуешко (?:филе|месо)', 'шунка|салам'],
+    ['свинско', 'свинск\\p{L}+ (?:врат|бонфиле|контрафиле|плешка|бут|месо|шол|каре)', 'джолан|желиран|топчета|пушен|печен|бекон|суше|кайма|пастърма'],
+    ['свински пържоли', 'свинск\\p{L}+ (?:врат|контрафиле|пържол|каре)', 'пушен|пастърма'], ['телешко|говеждо', '(?:телешк|говежд)\\p{L}+ (?:месо|шол|бут|плешка|филе)', 'кайма|суше|брезаола|бургер|пастърма'],
+    ['надениц', 'надениц'], ['кюфтета', 'кюфте|кебапче'], ['бекон', 'бекон'], ['шунка|слайс', 'шунка|прошуто кото', 'кроасан|пица|пура|закуска|топено'],
+    ['риба тон', 'риба тон'], ['риба|сьомга|скумрия', 'сьомга|скумрия|(?:филе|прясна) .*риба|пъстърва', 'пушен|тон'],
+    ['картофи', 'картофи', 'чипс|пюре|бланширани|замразени|пържени'], ['домати', 'домати', 'сок|нарязани|белени|консерв|сушени|сос|крем|топчета|чипс'], ['домати от консерва', 'домати (?:нарязани|белени)|(?:нарязани|белени) домати'],
+    ['моркови', 'моркови'], ['лук', '(?:кромид|червен|пресен|жълт)?\\s?лук(?!\\p{L})', 'чипс|пържен|сос|праз'], ['чесън', 'чесън', 'багета|крем|сирене|сос|топчета'],
+    ['чушки', 'чушк|червен пипер капия|капия', 'пукани|маринован|печени|кисел|туршия|крем|топчета|лют'], ['тиквички', 'тиквичк'], ['гъби', 'гъби|печурки', 'сос|супа|пица'],
+    ['зеле', 'зеле(?!\\p{L})', 'кисело|брюкселско|салата'], ['кисело зеле', 'кисело зеле'], ['брюкселско зеле', 'брюкселско зеле'], ['карфиол', 'карфиол'], ['броколи', 'броколи'], ['спанак', 'спанак', 'баница'],
+    ['краставици', 'краставиц', 'кисели'], ['готова салата|зелена салата|айсберг|салата', 'салата (?:айсберг|микс)|айсберг|салатен микс'], ['банани', 'банани', 'чипс'], ['ябълки', 'ябълки', 'райска|сок|оцет'], ['лимони', 'лимони', 'сок'],
+    ['ориз', 'ориз', 'оризовк|мляко'], ['леща', 'леща'], ['боб', 'боб', 'бобър'], ['нахут', 'нахут'], ['фиде', 'фиде'], ['спагети|макарони|паста', 'спагети|макарони|пене(?!\\p{L})|фузили', 'сос'],
+    ['брашно', 'брашно'], ['захар', 'захар', 'без'], ['олио', 'олио'], ['зехтин', 'зехтин', 'сос'], ['царевица', 'царевица', 'пуканки|чипс'], ['доматено пюре', 'доматено пюре|домати пюре|пасата'],
+    ['червен пипер', 'червен пипер', 'уши|капия'], ['хляб', 'хляб', 'чипс'], ['кори за баница', 'точени кори|кори за баница'], ['тортила', 'тортил', 'чипс'], ['ньоки', 'ньоки'],
+    ['яйца', 'яйца', 'шоколад|боядисв'], ['кисело мляко', 'кисело мляко'], ['прясно мляко', 'прясно мляко'], ['масло', 'краве масло', 'фъстъчено'], ['извара', 'извара', 'баница|крем'],
+    ['бяло сирене', 'бяло.*сирене|сирене (?:от краве|дунавия)', 'синьо|френско|гръцко|крем|топено|чедър|баница|закуска'], ['кашкавал', 'кашкавал', 'кроасан|закуска|пура|пица|чипс|снакс'],
+    ['крема сирене|крем сирене', 'крем сирене', 'топчета'], ['моцарела', 'моцарела', 'пица'], ['пармезан', 'пармезан|пармиджано|грана падано'], ['готварска сметана', 'сметана (?:за готвене|готварска)|готварска сметана'], ['сметана за разбиване', 'сметана за разбиване']
+  ].map(([ingredient, offer, not]) => ({ ingredient: new RegExp(`^(?:${ingredient})`, 'u'), offer: word(offer), not: not && new RegExp(not, 'u') }));
+  const FOOD = new Set(['meat', 'dairy', 'produce', 'bakery', 'pantry']);
+
+  // The cheapest suitable offer for an ingredient, preferring a real discount.
+  function createOfferFinder(offers) {
+    const food = (offers || []).filter(offer => FOOD.has(offer.category)).map(offer => ({ offer, title: lower(offer.name) }));
+    const cache = new Map();
+    return ingredientName => {
+      const name = lower(canonicalName(ingredientName));
+      if (!cache.has(name)) {
+        const rules = OFFER_MATCHES.filter(rule => rule.ingredient.test(name));
+        // "Кисело зеле" and "Домати от консерва" have rules of their own; the longest rule wins.
+        const rule = rules.sort((a, b) => name.match(b.ingredient)[0].length - name.match(a.ingredient)[0].length)[0];
+        const found = rule ? food.filter(({ title }) => rule.offer.test(title) && !rule.not?.test(title)).map(({ offer }) => offer) : [];
+        found.sort((a, b) => (b.discount > 0) - (a.discount > 0) || (a.unitPrice || Infinity) - (b.unitPrice || Infinity));
+        cache.set(name, found[0] || null);
+      }
+      return cache.get(name);
+    };
+  }
+  const OFFER_WEIGHT = { meat: 4, produce: 1.5, dairy: 1.5, pantry: 1.5, bakery: 1 };
+  function offerScore(recipe, findOffer) {
+    let score = 0;
+    const used = new Set();
+    for (const { name } of recipe.ingredients || []) {
+      const offer = findOffer(name);
+      if (!offer || used.has(offer)) continue;
+      used.add(offer);
+      score += (OFFER_WEIGHT[classify(canonicalName(name))] || 0) * (1 + (offer.discount || 0) / 50);
+    }
+    return Math.min(10, score);
+  }
+
   /* ---------- Weekly menu ---------- */
   const PATTERNS = { 3: [[5, 5, 4]], 4: [[4, 4, 3, 3]], 5: [[4, 3, 3, 2, 2], [3, 3, 3, 3, 2]] };
   const BREAKFAST_PATTERN = [3, 2, 2];
@@ -187,17 +241,21 @@
   const bestFresh = recipe => hasTag(recipe, 'grill', 'pasta', 'salad') || /пица|ньоки|pizza/i.test(recipe.name);
   const isMain = recipe => ['lunch', 'dinner'].includes(recipe.category) && !hasTag(recipe, 'sweet');
 
-  function scoreMains(runs, previous) {
+  // promo: points for offers per recipe name. light: prefer legumes, vegetables, fish and poultry.
+  function scoreMains(runs, previous, { promo, promoWeight = 1, light = false, avoid } = {}) {
     let score = 0;
+    if (promo) for (const run of runs) score += promoWeight * (promo.get(run.recipe.name) || 0) * run.length / 4;
     let slot = 0;
     const groups = runs.map(run => dishGroup(run.recipe));
     runs.forEach((run, index) => {
       const day = Math.floor(slot / 2);
       // On working days cook in the evening and eat the rest the next day.
-      if (slot % 2 === 0 && day > 0 && day < 5) score -= 3;
-      if (index && groups[index] === groups[index - 1]) score -= 6;
+      if (slot % 2 === 0 && day > 0 && day < 5) score -= 8;
+      if (index && groups[index] === groups[index - 1]) score -= 20;
+      if (light && ['mince', 'meat'].includes(groups[index])) score -= 14;
       if (bestFresh(run.recipe)) score -= 5 * (run.length - 2);
       if (previous.has(run.recipe.name)) score -= 3;
+      if (avoid?.has(run.recipe.name)) score -= 8;
       slot += run.length;
     });
     const count = test => runs.filter(test).length;
@@ -206,6 +264,9 @@
     if (!groups.some(group => ['legumes', 'vegetarian'].includes(group))) score -= 5;
     const names = runs.map(run => run.recipe.name);
     score -= 20 * (names.length - new Set(names).size);
+    // Two courgette dishes in one week are too similar even when their other products differ.
+    const stems = names.flatMap(name => [...new Set(lower(name).split(/\s+/).filter(part => part.length > 5).map(part => part.slice(0, 6)))]);
+    score -= 3 * (stems.length - new Set(stems).size);
     return score;
   }
   const isWeekendBreakfast = recipe => /баниц|палачин|мекиц|pancake/i.test(recipe.name);
@@ -222,7 +283,7 @@
   }
   function pickBest(pool, patterns, score, random) {
     let best;
-    for (let attempt = 0; attempt < 400; attempt += 1) {
+    for (let attempt = 0; attempt < 1200; attempt += 1) {
       const lengths = shuffle(patterns[Math.floor(random() * patterns.length)], random);
       const recipes = shuffle(pool, random);
       const runs = lengths.map((length, index) => ({ recipe: recipes[index % recipes.length], length }));
@@ -237,15 +298,34 @@
   const isFullWeek = plan => Array.isArray(plan) && plan.length === 7 && plan.every(day => Array.isArray(day?.items) && day.items.length === 3 && day.items.every(item => Array.isArray(item) && item[1]));
   const planNames = plan => new Set(isFullWeek(plan) ? plan.flatMap(day => day.items.map(item => item[1])) : []);
 
-  function createMenu(recipes, { cooks = 4, previous = null, random = Math.random } = {}) {
+  function createMenu(recipes, { cooks = 4, previous = null, offers = null, avoid = [], promoWeight = 1, light = false, random = Math.random } = {}) {
     const breakfasts = recipes.filter(recipe => recipe.category === 'breakfast');
     const mains = recipes.filter(isMain);
     if (!breakfasts.length || !mains.length) return null;
     const used = planNames(previous);
+    const findOffer = offers?.length && createOfferFinder(offers);
+    const promo = findOffer && new Map(recipes.map(recipe => [recipe.name, offerScore(recipe, findOffer)]));
     return toPlan(
       pickBest(breakfasts, [BREAKFAST_PATTERN], runs => scoreBreakfasts(runs, used), random),
-      pickBest(mains, PATTERNS[cooks] || PATTERNS[4], runs => scoreMains(runs, used), random)
+      pickBest(mains, PATTERNS[cooks] || PATTERNS[4], runs => scoreMains(runs, used, { promo, promoWeight, light, avoid: new Set(avoid) }), random)
     );
+  }
+
+  // Three different weeks to choose from.
+  function createVariants(recipes, options = {}) {
+    const promo = options.offers?.length > 0;
+    const kinds = [
+      { title: promo ? 'По промоциите' : 'Предложение 1', promoWeight: 2 },
+      { title: promo ? 'Други ястия' : 'Предложение 2', promoWeight: 0.7 },
+      { title: 'По-леко', promoWeight: 0.7, light: true }
+    ];
+    const variants = [];
+    for (const { title, ...kind } of kinds) {
+      const avoid = variants.flatMap(({ plan }) => mainNames(plan));
+      const plan = createMenu(recipes, { ...options, ...kind, avoid });
+      if (plan && !variants.some(variant => JSON.stringify(variant.plan) === JSON.stringify(plan))) variants.push({ title, plan });
+    }
+    return variants;
   }
 
   // Consecutive servings of the same dish are one cooking session.
@@ -263,7 +343,7 @@
   const mainRuns = plan => groupRuns(mainNames(plan));
   const breakfastRuns = plan => groupRuns(breakfastNames(plan));
 
-  function swapDish(plan, kind, start, recipes, random = Math.random) {
+  function swapDish(plan, kind, start, recipes, { offers = null, random = Math.random } = {}) {
     const breakfast = kind === 'breakfast';
     const runs = breakfast ? breakfastRuns(plan) : mainRuns(plan);
     const target = runs.find(run => run.start === start);
@@ -271,10 +351,12 @@
     const byName = new Map(recipes.map(recipe => [recipe.name, recipe]));
     const inUse = new Set(runs.map(run => run.name));
     const pool = recipes.filter(recipe => (breakfast ? recipe.category === 'breakfast' : isMain(recipe)) && !inUse.has(recipe.name));
+    const findOffer = offers?.length && createOfferFinder(offers);
+    const promo = findOffer && new Map(pool.map(recipe => [recipe.name, offerScore(recipe, findOffer)]));
     let best;
     for (const recipe of pool) {
       const candidate = runs.map(run => ({ length: run.length, recipe: run === target ? recipe : byName.get(run.name) || { name: run.name } }));
-      const total = (breakfast ? scoreBreakfasts : scoreMains)(candidate, new Set()) + random() * 8;
+      const total = (breakfast ? scoreBreakfasts : scoreMains)(candidate, new Set(), { promo }) + random() * 8;
       if (!best || total > best.total) best = { total, name: recipe.name };
     }
     if (!best) return null;
@@ -283,7 +365,8 @@
   }
 
   /* ---------- Shopping list for the whole week ---------- */
-  function buildShopping(plan, recipes) {
+  function buildShopping(plan, recipes, offers = null) {
+    const findOffer = offers?.length ? createOfferFinder(offers) : () => null;
     const byName = new Map(recipes.map(recipe => [recipe.name, recipe]));
     const rows = new Map();
     const missing = [];
@@ -304,10 +387,10 @@
         rows.set(name, row);
       }
     }
-    const items = [...rows.values()].map(row => ({ id: row.id, name: row.name, category: row.category, quantity: row.totals.size ? formatTotals(row.name, row.totals) : row.note, dishes: [...row.dishes] }));
+    const items = [...rows.values()].map(row => ({ id: row.id, name: row.name, category: row.category, quantity: row.totals.size ? formatTotals(row.name, row.totals) : row.note, dishes: [...row.dishes], offer: findOffer(row.name) }));
     items.sort((a, b) => a.name.localeCompare(b.name, 'bg'));
     return { items, missing };
   }
 
-  globalThis.OurWeek = { PEOPLE, DAYS, CATEGORIES, classify, canonicalName, measure, scaleQuantity, createMenu, swapDish, mainRuns, breakfastRuns, isFullWeek, planNames, buildShopping, dishGroup };
+  globalThis.OurWeek = { PEOPLE, DAYS, CATEGORIES, classify, canonicalName, measure, scaleQuantity, createMenu, swapDish, mainRuns, breakfastRuns, isFullWeek, planNames, buildShopping, dishGroup, createVariants, createOfferFinder };
 })();

@@ -13,6 +13,12 @@ The menu is for two people. Main dishes are cooked 3, 4 or 5 times a week and ea
 
 Menus, shopping ticks and manually added products are stored in the browser of each device.
 
+### Lidl offers and AI
+
+Menu suggestions use the offers valid for the coming weekend. Dishes with discounted main products score higher.
+
+`api/ai-recipes.js` searches the web for new recipes that match the offers. It needs `ANTHROPIC_API_KEY` in the Render environment. Spending is estimated in the `aiusages` collection and new searches stop at `AI_BUDGET_USD` (default 20, in total). Also set a spend limit in the Claude Console. Found recipes are saved only after someone adds them.
+
 ### Tests
 
 Run `npm install` in `api/` once, then `node --test tests/*.test.mjs` from the repository root.

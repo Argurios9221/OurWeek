@@ -27,4 +27,6 @@ jobs:
         run: |
           node --check api/server.js
           node --check api/recipe-import.js
+          node --check api/ai-recipes.js
+          node --check logic.js
           node --check app.js

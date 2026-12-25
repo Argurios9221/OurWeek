@@ -20,6 +20,7 @@ state.cooks = [3, 4, 5].includes(state.cooks) ? state.cooks : 4;
 let recipes = readStored(RECIPES_KEY, []);
 let recipesReady = recipes.length > 0;
 let offers = null;
+let weekend = null;
 let token = sessionStorage.getItem(TOKEN_KEY) || '';
 const openRecipes = new Set();
 const save = () => localStorage.setItem(STATE_KEY, JSON.stringify(state));
@@ -106,10 +107,13 @@ function renderMenu() {
   $('#menuArchive').value = entry?.id || '';
   if (!plan) {
     $('#weekSummary').textContent = recipesReady ? 'Добави поне една закуска и едно основно ястие в „Рецепти“.' : 'Зареждам рецептите…';
+    $('#weekOffers').textContent = '';
     $('#week').innerHTML = recipesReady ? '' : skeleton(4, 'week-skeleton');
     return;
   }
   const mains = L.mainRuns(plan);
+  const promoted = offers ? L.buildShopping(plan, recipes, offers).items.filter(item => item.offer).length : 0;
+  $('#weekOffers').textContent = offers ? `${promoted} продукта са в брошурата за ${weekendText()}.` : offersLoading ? 'Гледам промоциите в Lidl…' : 'Офертите не са заредени.';
   const free = L.DAYS.filter((_, day) => !mains.some(run => Math.floor(run.start / 2) === day)).map(day => day.toLocaleLowerCase('bg'));
   $('#weekSummary').textContent = `Готвите ${mains.length} пъти.${free.length ? ` Без готвене: ${free.join(', ')}.` : ''}`;
   $('#week').innerHTML = `
@@ -133,17 +137,55 @@ $('#week').onclick = event => {
   }
   const swap = event.target.closest('.swap');
   if (!swap) return;
-  const plan = L.swapDish(currentPlan(), swap.dataset.kind, Number(swap.dataset.start), recipes);
+  const plan = L.swapDish(currentPlan(), swap.dataset.kind, Number(swap.dataset.start), recipes, { offers });
   if (plan) replacePlan(plan, 'Ястието е сменено.');
   else toast('Няма друго подходящо ястие в колекцията.');
 };
+const weekendText = () => {
+  if (!weekend) return 'уикенда';
+  const [from, to] = [weekend.from, weekend.to].map(date => new Date(`${date}T12:00:00`));
+  const format = date => date.toLocaleDateString('bg-BG', { day: 'numeric', month: 'long' });
+  return format(from) === format(to) ? format(from) : from.getMonth() === to.getMonth() ? `${from.getDate()}–${format(to)}` : `${format(from)} – ${format(to)}`;
+};
+const discountTag = offer => (offer.discount ? `<em class="discount">−${offer.discount}%</em>` : '');
+let variants = [];
+async function openVariants() {
+  $('#variantDialog').showModal();
+  if (!offers) {
+    $('#variantInfo').textContent = 'Гледам промоциите в брошурата…';
+    $('#variants').innerHTML = skeleton(3, 'variants');
+    $('#variantMore').hidden = true;
+    await loadOffers();
+    if (!$('#variantDialog').open) return;
+  }
+  renderVariants();
+}
+function renderVariants() {
+  variants = L.createVariants(recipes, { cooks: state.cooks, previous: currentPlan(), offers });
+  $('#variantMore').hidden = !variants.length;
+  $('#variantInfo').textContent = !variants.length ? 'Добави поне една закуска и едно основно ястие.' : offers ? `По промоциите в Lidl за ${weekendText()}. Готвене: ${state.cooks} пъти.` : 'Офертите не се заредиха, затова менютата не са съобразени с тях.';
+  $('#variants').innerHTML = variants.map(({ title, plan }, index) => {
+    const deals = L.buildShopping(plan, recipes, offers).items.filter(item => item.offer).sort((a, b) => (b.offer.discount || 0) - (a.offer.discount || 0));
+    return `<article><h3>${title}</h3><ul>${L.mainRuns(plan).map(run => `<li><strong>${escapeHtml(run.name)}</strong><span>${L.DAYS[Math.floor(run.start / 2)]}, ${run.portions} порции</span></li>`).join('')}</ul><p>Закуски: ${escapeHtml(L.breakfastRuns(plan).map(run => run.name.toLocaleLowerCase('bg')).join(', '))}</p>${deals.length ? `<div class="deals"><b>${deals.length} продукта в брошурата</b>${deals.slice(0, 5).map(item => `<span>${escapeHtml(item.name)} ${discountTag(item.offer)}</span>`).join('')}</div>` : ''}<button class="primary" data-index="${index}">Избери</button></article>`;
+  }).join('');
+}
+$('#variants').onclick = event => {
+  const variant = variants[event.target.closest('button')?.dataset.index];
+  if (!variant) return;
+  $('#variantDialog').close();
+  if (currentPlan()) replacePlan(variant.plan, 'Менюто е избрано.');
+  else setPlan(variant.plan);
+};
+$('#variantMore').onclick = () => { renderVariants(); $('#variantDialog').scrollTo(0, 0); };
+$('#variantClose').onclick = () => $('#variantDialog').close();
+
 function newMenu(previousCooks) {
-  const plan = L.createMenu(recipes, { cooks: state.cooks, previous: currentPlan() });
+  const plan = L.createMenu(recipes, { cooks: state.cooks, previous: currentPlan(), offers });
   if (!plan) return toast('Добави поне една закуска и едно основно ястие.');
   if (currentPlan()) replacePlan(plan, 'Готово е ново меню.', previousCooks);
   else setPlan(plan);
 }
-$('#generate').onclick = () => newMenu();
+$('#generate').onclick = () => openVariants();
 $('#cooks').onchange = event => { const previousCooks = state.cooks; state.cooks = Number(event.target.value); save(); if (recipesReady) newMenu(previousCooks); };
 $('#menuArchive').onchange = event => { state.activeMenuId = event.target.value; save(); renderAll(); };
 $('#makeList').onclick = () => {
@@ -174,7 +216,7 @@ $('#saveForm').onsubmit = event => {
 /* ---------- Shopping ---------- */
 function shoppingItems() {
   const plan = currentPlan();
-  const built = plan && recipesReady ? L.buildShopping(plan, recipes) : { items: [], missing: [] };
+  const built = plan && recipesReady ? L.buildShopping(plan, recipes, offers) : { items: [], missing: [] };
   const done = checks();
   return {
     missing: built.missing,
@@ -193,7 +235,7 @@ function renderShopping() {
   $('#shoppingList').innerHTML = items.length ? L.CATEGORIES.map(({ id, label }) => {
     const group = items.filter(item => item.category === id);
     if (!group.length) return '';
-    const rows = group.map(item => `<div class="item${item.done ? ' done' : ''}"><label><input type="checkbox" data-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}><span>${escapeHtml(item.name)}</span><b>${escapeHtml(item.quantity)}</b></label>${item.manual === undefined ? '' : `<button class="remove" data-index="${item.manual}" aria-label="Махни ${escapeHtml(item.name)}">Махни</button>`}</div>`).join('');
+    const rows = group.map(item => `<div class="item${item.done ? ' done' : ''}"><label><input type="checkbox" data-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}><span>${escapeHtml(item.name)}${item.offer ? `<small><mark>${escapeHtml(item.offer.price)}</mark>${discountTag(item.offer)} ${escapeHtml(item.offer.name)}</small>` : ''}</span><b>${escapeHtml(item.quantity)}</b></label>${item.manual === undefined ? '' : `<button class="remove" data-index="${item.manual}" aria-label="Махни ${escapeHtml(item.name)}">Махни</button>`}</div>`).join('');
     return id === 'spices' ? `<details class="spices"${spicesOpen ? ' open' : ''}><summary>${label}: провери какво имаш (${group.length})</summary>${rows}</details>` : `<section><h2>${label}</h2>${rows}</section>`;
   }).join('') : recipesReady ? '<p class="empty">Направи меню и продуктите ще се появят тук.</p>' : skeleton(6, 'list-skeleton');
 }
@@ -278,7 +320,7 @@ async function loadRecipes() {
   storeRecipes(await api('/api/recipes'));
   migrateOldList();
   if (!currentPlan()) {
-    const plan = L.createMenu(recipes, { cooks: state.cooks });
+    const plan = L.createMenu(recipes, { cooks: state.cooks, offers });
     if (plan) { state.plan = plan; save(); }
   }
   renderAll();
@@ -318,6 +360,47 @@ $('#recipeForm').onsubmit = event => {
   });
 };
 
+/* ---------- AI recipe search ---------- */
+let aiTimer;
+let aiFound = [];
+async function checkAi() {
+  clearTimeout(aiTimer);
+  if (!token) return;
+  const button = $('#aiSearch');
+  try {
+    const result = await api('/api/ai');
+    const running = result.status === 'running';
+    button.disabled = running || !result.enabled;
+    button.classList.toggle('busy', running);
+    button.textContent = running ? 'Търся…' : 'Потърси с AI';
+    if (!result.enabled) $('#aiMessage').textContent = 'Още не е включено: в Render липсва AI ключ.';
+    else if (running) $('#aiMessage').textContent = 'Търся рецепти в интернет. Отнема няколко минути, можеш да разглеждаш останалото.';
+    else if (result.status === 'error') $('#aiMessage').textContent = result.error;
+    else $('#aiMessage').textContent = `${result.status === 'done' && !result.recipes.length ? 'Не намерих подходящи нови рецепти. ' : ''}Изразходвани ${result.spentUsd.toLocaleString('bg-BG')} от ${result.budgetUsd} долара.`;
+    aiFound = result.status === 'done' ? result.recipes : [];
+    renderAi();
+    if (running) aiTimer = setTimeout(checkAi, 6000);
+  } catch (error) { if (error.status !== 401) $('#aiMessage').textContent = error.message; }
+}
+function renderAi() {
+  const saved = new Set(recipes.map(recipe => recipe.name));
+  $('#aiResults').innerHTML = aiFound.map((recipe, index) => `<details class="recipe-card"><summary><strong>${escapeHtml(recipe.name)}</strong><span>${recipe.servings} порции${recipe.offers.length ? `. От брошурата: ${escapeHtml(recipe.offers.join('; '))}` : ''}</span></summary><ul>${recipe.ingredients.map(item => `<li>${escapeHtml(item.name)}<b>${escapeHtml(item.quantity)}</b></li>`).join('')}</ul><ol>${recipe.instructions.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol><p><a href="${escapeHtml(recipe.source)}" target="_blank" rel="noopener noreferrer">Виж оригиналната рецепта</a></p><button class="primary" data-index="${index}"${saved.has(recipe.name) ? ' disabled' : ''}>${saved.has(recipe.name) ? 'Добавена' : 'Добави в колекцията'}</button></details>`).join('');
+}
+$('#aiSearch').onclick = async () => {
+  $('#aiSearch').disabled = true;
+  try { await api('/api/ai', { method: 'POST' }); await checkAi(); }
+  catch (error) { $('#aiMessage').textContent = error.message; $('#aiSearch').disabled = false; }
+};
+$('#aiResults').onclick = event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const { offers: _offers, ...recipe } = aiFound[button.dataset.index];
+  withBusy(button, 'Запазвам…', async () => {
+    try { afterAdding(await api('/api/recipes', { method: 'POST', body: JSON.stringify(recipe) })); toast(`„${recipe.name}“ вече може да влезе в менюто.`); }
+    catch (error) { toast(error.message); }
+  }).then(renderAi);
+};
+
 /* ---------- Offers ---------- */
 $('#offerCategoryFilter').innerHTML = '<option value="">Всички категории</option>' + Object.entries(offerLabels).map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
 function renderOffers() {
@@ -328,7 +411,7 @@ function renderOffers() {
   $('#offerStatus').textContent = `Показани ${shown.length} от ${offers.length} оферти.`;
   $('#offerList').innerHTML = shown.length ? Object.entries(offerLabels).map(([id, label]) => {
     const group = shown.filter(offer => offer.category === id);
-    return group.length ? `<h2>${label}</h2><div class="offers">${group.map(offer => `<article class="offer"><img src="${escapeHtml(offer.image)}" alt="" loading="lazy" width="84" height="84"><div><strong>${escapeHtml(offer.name)}</strong><p><b>${escapeHtml(offer.price || 'Виж цената')}</b>${offer.previousPrice ? ` <del>${escapeHtml(offer.previousPrice)}</del>` : ''} ${escapeHtml(offer.measure || '')}</p><p>${escapeHtml(offer.validity || '')} <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener">Виж</a></p></div><button class="secondary" data-index="${offers.indexOf(offer)}">Добави в списъка</button></article>`).join('')}</div>` : '';
+    return group.length ? `<h2>${label}</h2><div class="offers">${group.map(offer => `<article class="offer"><img src="${escapeHtml(offer.image)}" alt="" loading="lazy" width="84" height="84"><div><strong>${escapeHtml(offer.name)}</strong><p class="price"><mark>${offer.previousPrice ? `<del>${escapeHtml(offer.previousPrice)}</del>` : ''}${escapeHtml(offer.price || 'Виж цената')}</mark>${discountTag(offer)}</p><p>${escapeHtml(offer.measure || '')}</p><p>${escapeHtml(offer.validity || '')} <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener">Виж</a></p></div><button class="secondary" data-index="${offers.indexOf(offer)}">Добави в списъка</button></article>`).join('')}</div>` : '';
   }).join('') : '<p class="empty">Няма такива оферти.</p>';
 }
 $('#offerList').onclick = event => {
@@ -339,8 +422,12 @@ $('#offerList').onclick = event => {
   toast(`${offer.name} е в списъка.`);
 };
 let offersLoading = false;
-async function loadOffers(refresh = false) {
-  if (offersLoading) return;
+let offersPromise;
+function loadOffers(refresh = false) {
+  offersPromise ||= fetchOffers(refresh).finally(() => { offersPromise = undefined; });
+  return offersPromise;
+}
+async function fetchOffers(refresh) {
   offersLoading = true;
   $('#offerDates').textContent = 'Зареждам офертите…';
   $('#offerStatus').textContent = '';
@@ -349,8 +436,8 @@ async function loadOffers(refresh = false) {
     try {
       const result = await api(`/api/offers${refresh ? '?refresh=1' : ''}`);
       offers = result.offers || [];
-      const [from, to] = [result.weekend.from, result.weekend.to].map(date => new Date(`${date}T12:00:00`).toLocaleDateString('bg-BG', { day: 'numeric', month: 'long' }));
-      $('#offerDates').textContent = `За уикенда ${from === to ? from : `${from} – ${to}`}.`;
+      weekend = result.weekend;
+      $('#offerDates').textContent = `Валидни за ${weekendText()}.`;
       renderOffers();
     } catch (error) {
       $('#offerDates').textContent = error.message;
@@ -358,6 +445,8 @@ async function loadOffers(refresh = false) {
     }
   });
   offersLoading = false;
+  renderMenu();
+  renderShopping();
 }
 $('#offerSearch').oninput = renderOffers;
 $('#offerCategoryFilter').onchange = renderOffers;
@@ -371,6 +460,7 @@ function showTab(id) {
   scrollTo(0, 0);
   if (id === 'recipes') renderRecipes();
   if (id === 'lidl' && !offers) loadOffers();
+  if (id === 'recipes') checkAi();
 }
 document.querySelectorAll('.tab').forEach(tab => { tab.onclick = () => showTab(tab.dataset.tab); });
 function showApp(on) { $('#loginGate').hidden = on; $('#appShell').hidden = !on; }
@@ -399,6 +489,7 @@ $('#recipeLogin').onsubmit = event => {
 };
 function start() {
   showApp(true);
+  if (!offers) loadOffers();
   renderAll();
   loadRecipes().catch(error => {
     if (error.status === 401) return;

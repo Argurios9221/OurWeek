@@ -68,3 +68,43 @@ test('sorts confusing products into the right category', () => {
   const expected = { Sausage: 'meat', 'Солети': 'pantry', 'Кисело зеле': 'produce', Eggplant: 'produce', 'Фъстъчено масло': 'pantry', 'Кисело мляко': 'dairy', 'Сол': 'spices', 'Лук': 'produce', 'Черен пипер': 'spices', 'Царевица': 'pantry', 'Бял боб': 'pantry' };
   for (const [name, category] of Object.entries(expected)) assert.equal(L.classify(name), category, name);
 });
+const offer = (name, category, price = 1, discount = 0) => ({ name, category, unitPrice: price, discount, url: name });
+test('matches products to offers without lookalikes', () => {
+  const find = L.createOfferFinder([
+    offer('CHEF SELECT Лазаня с кайма', 'household'), offer('Кайма смес 500 g', 'meat', 4.5, 31), offer('Домати сок 1 l', 'pantry'), offer('Чери домати', 'produce', 2.5),
+    offer('PHILICON Домати Нарязани 400 g', 'pantry'), offer('РЕКОЛТА Кисело зеле 2.7 kg', 'produce'), offer('Багета с чесново масло', 'bakery'), offer('Кисели краставички', 'pantry'),
+    offer('PILOS Синьо сирене', 'dairy'), offer('Българско бяло саламурено сирене 600 g', 'dairy'), offer('Кроасан с шунка и кашкавал', 'bakery'), offer('Пълнозърнест хляб', 'bakery')
+  ]);
+  const expected = { 'Смесена кайма': 'Кайма смес 500 g', Домат: 'Чери домати', 'Домати от консерва': 'PHILICON Домати Нарязани 400 g', 'Кисело зеле': 'РЕКОЛТА Кисело зеле 2.7 kg', 'Прясно зеле': undefined, Масло: undefined, Краставица: undefined, 'Бяло сирене': 'Българско бяло саламурено сирене 600 g', Кашкавал: undefined, 'Хляб': 'Пълнозърнест хляб' };
+  for (const [name, title] of Object.entries(expected)) assert.equal(find(name)?.name, title, name);
+});
+test('offers steer the menu but do not break its rules', () => {
+  const offers = [offer('Леща 500 g', 'pantry', 1, 40), offer('Пилешко филе', 'meat', 5, 40), offer('Спанак', 'produce', 2, 40)];
+  let hits = 0;
+  for (let i = 0; i < 30; i += 1) {
+    let seed = i + 1;
+    const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const [variant] = L.createVariants(recipes, { cooks: 4, offers, random });
+    const runs = L.mainRuns(variant.plan);
+    assert.equal(runs.length, 4);
+    if (runs.some(run => run.name === 'Яхния от леща и спанак') && runs.some(run => run.name === 'Пилешка супа')) hits += 1;
+  }
+  assert.ok(hits >= 27, `${hits} of 30`);
+});
+test('gives three different weeks', () => {
+  const variants = L.createVariants(recipes, { cooks: 4 });
+  assert.equal(variants.length, 3);
+  assert.equal(new Set(variants.map(({ plan }) => L.mainRuns(plan).map(run => run.name).sort().join())).size, 3);
+});
+test('the light week has little meat and weekday cooking happens in the evening', () => {
+  let heavy = 0;
+  let lunches = 0;
+  for (let i = 0; i < 20; i += 1) {
+    const plan = L.createVariants(recipes, { cooks: 4 }).at(-1).plan;
+    for (const run of L.mainRuns(plan)) {
+      if (['mince', 'meat'].includes(L.dishGroup(recipes.find(recipe => recipe.name === run.name)))) heavy += 1;
+      if (run.start % 2 === 0 && run.start > 0 && run.start < 10) lunches += 1;
+    }
+  }
+  assert.ok(heavy <= 40 && lunches <= 10, `meat ${heavy}, weekday lunches ${lunches}`);
+});

@@ -15,5 +15,9 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: AI_BUDGET_USD
+        value: "20"
       - key: WEB_ORIGIN
         value: https://argurios9221.github.io

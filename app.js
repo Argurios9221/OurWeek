@@ -1,6 +1,7 @@
 const L = window.OurWeek;
 const $ = selector => document.querySelector(selector);
-const STATE_KEY = 'our-week-v2';
+const OLD_KEY = 'our-week-v2';
+const STATE_KEY = 'our-week-v3';
 const RECIPES_KEY = 'our-week-recipes';
 const TOKEN_KEY = 'ourweek-token';
 const apiBase = (window.OURWEEK_API_URL || '').replace(/\/$/, '');
@@ -12,27 +13,113 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '
 function readStored(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 }
-const state = readStored(STATE_KEY, {});
-state.manual = Array.isArray(state.manual) ? state.manual : [];
-state.menuHistory = (Array.isArray(state.menuHistory) ? state.menuHistory : []).filter(entry => entry?.name && L.isFullWeek(entry.plan));
-state.checks ||= {};
-state.cooks = [3, 4, 5].includes(state.cooks) ? state.cooks : 4;
+// weeks: copy of the shared weeks; outbox: changes not yet confirmed by the server; saved: menus from the old version.
+const state = { weeks: {}, outbox: [], saved: [], cooks: 4, ...readStored(STATE_KEY, {}) };
 let recipes = readStored(RECIPES_KEY, []);
 let recipesReady = recipes.length > 0;
+let recipesLoaded = false;
 let offers = null;
 let weekend = null;
-let token = sessionStorage.getItem(TOKEN_KEY) || '';
+let token = localStorage.getItem(TOKEN_KEY) || '';
 const openRecipes = new Set();
 const save = () => localStorage.setItem(STATE_KEY, JSON.stringify(state));
 
-const activeMenu = () => state.menuHistory.find(entry => entry.id === state.activeMenuId);
-const currentPlan = () => activeMenu()?.plan || (L.isFullWeek(state.plan) ? state.plan : null);
-const checksKey = () => activeMenu()?.id || 'draft';
-const checks = () => (state.checks[checksKey()] ||= {});
+/* ---------- Weeks ---------- */
+const isoDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+function monday(offset = 0) {
+  const date = new Date();
+  return isoDate(new Date(date.getFullYear(), date.getMonth(), date.getDate() - (date.getDay() + 6) % 7 + offset * 7));
+}
+const dateRange = (from, to) => {
+  const format = date => date.toLocaleDateString('bg-BG', { day: 'numeric', month: 'long' });
+  return isoDate(from) === isoDate(to) ? format(from) : from.getMonth() === to.getMonth() ? `${from.getDate()}–${format(to)}` : `${format(from)} – ${format(to)}`;
+};
+const weekDates = id => { const from = new Date(`${id}T12:00:00`); return dateRange(from, new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6, 12)); };
+const shortDates = id => { const from = new Date(`${id}T12:00:00`); return [from, new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6)].map(date => `${date.getDate()}.${String(date.getMonth() + 1).padStart(2, '0')}`).join(' – '); };
+let selected = '';
+let weeksReady = false;
+// The brochure covers the coming weekend, so its products are for the week after it.
+const weekId = () => monday(selected === 'this' ? 0 : 1);
+const emptyWeek = id => ({ _id: id, checked: [], items: [] });
+const weekOf = id => state.weeks[id] || emptyWeek(id);
+const planOf = id => { const { plan } = weekOf(id); return L.isFullWeek(plan) ? plan : null; };
+const currentPlan = () => planOf(weekId());
+const weekOffers = (id = weekId()) => (id === monday(1) ? offers : null);
+const weekCooks = () => weekOf(weekId()).cooks || state.cooks;
+function defaultWeek() {
+  const day = new Date().getDay();
+  return day >= 1 && day <= 4 && planOf(monday()) ? 'this' : 'next';
+}
 
-/* ---------- Loading ---------- */
+/* Changes show at once and are sent in order; without a connection they wait. */
+function change(ops, id = weekId()) {
+  for (const op of [ops].flat()) {
+    state.weeks[id] = L.applyWeekOp(weekOf(id), op);
+    state.outbox.push({ id, op });
+  }
+  save();
+  renderAll();
+  sync();
+}
+function receive(weeks) {
+  const before = JSON.stringify(state.weeks);
+  const next = Object.fromEntries(weeks.map(week => [week._id, week]));
+  for (const { id, op } of state.outbox) next[id] = L.applyWeekOp(next[id] || emptyWeek(id), op);
+  state.weeks = next;
+  save();
+  return JSON.stringify(next) !== before;
+}
+let syncing;
+function sync(pull = false) {
+  if (!token) return Promise.resolve();
+  if (syncing) { syncing.again = true; syncing.pull ||= pull; return syncing.promise; }
+  const job = { pull, again: false };
+  syncing = job;
+  job.promise = runSync(job).finally(() => { syncing = undefined; });
+  return job.promise;
+}
+async function runSync(job) {
+  let changed = false;
+  try {
+    do {
+      job.again = false;
+      while (state.outbox.length) {
+        const { id } = state.outbox[0];
+        const end = state.outbox.findIndex(entry => entry.id !== id);
+        const batch = state.outbox.slice(0, end < 0 ? 100 : Math.min(end, 100));
+        try {
+          const week = await api(`/api/weeks/${id}`, { method: 'POST', quiet: true, body: JSON.stringify({ ops: batch.map(entry => entry.op) }) });
+          state.outbox.splice(0, batch.length);
+          changed = receive([...Object.values(state.weeks).filter(item => item._id !== id), week]) || changed;
+        } catch (error) {
+          if (error.status !== 400) throw error;
+          // The server will never accept these, so do not block the changes after them.
+          state.outbox.splice(0, batch.length);
+          job.pull = true;
+          save();
+          toast('Една промяна не беше приета от сървъра.');
+        }
+      }
+      if (job.pull) { job.pull = false; changed = receive(await api('/api/weeks', { quiet: true })) || changed; weeksReady = true; }
+    } while (job.again || state.outbox.length);
+    $('#offline').hidden = true;
+  } catch (error) {
+    if (error.status !== 401) $('#offline').hidden = false;
+  }
+  if (!token) return;
+  if (weeksReady && !selected) { selected = defaultWeek(); changed = true; }
+  if (changed) renderAll();
+  ensureMenu();
+}
+setInterval(() => { if (token && document.visibilityState === 'visible') sync(true); }, 15000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(true); });
+addEventListener('online', () => sync(true));
+
 let pending = 0;
-function track(change) { pending += change; $('#progress').hidden = pending === 0; }
+function track(step) {
+  pending += step;
+  $('#progress').hidden = pending === 0;
+}
 async function withBusy(button, label, work) {
   const text = button.textContent;
   button.disabled = true;
@@ -42,9 +129,9 @@ async function withBusy(button, label, work) {
 }
 const skeleton = (count, className) => `<div class="${className}" aria-busy="true">${'<div class="skeleton"></div>'.repeat(count)}</div>`;
 
-async function api(path, options = {}) {
+async function api(path, { quiet = false, ...options } = {}) {
   const headers = { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) };
-  track(1);
+  if (!quiet) track(1);
   try {
     let response;
     // The free server can take about a minute to wake up.
@@ -58,7 +145,7 @@ async function api(path, options = {}) {
       throw error;
     }
     return data;
-  } finally { track(-1); }
+  } finally { if (!quiet) track(-1); }
 }
 
 let toastTimer;
@@ -75,55 +162,98 @@ function toast(message, action, onAction) {
 }
 
 /* ---------- Menu ---------- */
-const dayName = slot => L.DAYS[Math.floor(slot / 2)].toLocaleLowerCase('bg');
-const meal = slot => (slot % 2 ? 'вечеря' : 'обяд');
-function setPlan(plan) {
-  state.plan = plan;
-  state.activeMenuId = '';
-  state.checks.draft = {};
-  save();
+const lowerDay = day => L.DAYS[day].toLocaleLowerCase('bg');
+// Ticks stay for products whose amount is the same in the new menu.
+function keptChecks(plan) {
+  const { checked, items } = weekOf(weekId());
+  const amounts = list => new Map(L.buildShopping(list, recipes).items.map(item => [item.id, item.quantity]));
+  const [before, after] = [amounts(currentPlan()), amounts(plan)];
+  return checked.filter(id => items.some(item => item.id === id) || (after.has(id) && after.get(id) === before.get(id)));
+}
+function setPlan(plan, message, cooks = weekCooks()) {
+  const id = weekId();
+  const { plan: oldPlan, checked, cooks: oldCooks } = weekOf(id);
+  if (!currentPlan()) return change({ type: 'plan', plan, cooks });
+  change({ type: 'plan', plan, cooks, checked: keptChecks(plan) });
+  toast(message, 'Върни', () => { state.cooks = oldCooks || state.cooks; change({ type: 'plan', plan: oldPlan, cooks: oldCooks, checked }, id); });
+}
+function makePlan(cooks) {
+  const before = new Date(`${weekId()}T12:00:00`);
+  before.setDate(before.getDate() - 7);
+  const recent = [...(planOf(isoDate(before)) || []), ...(currentPlan() || [])];
+  return L.createMenu(recipes, { cooks, previous: recent.length ? recent : null, offers: weekOffers() });
+}
+// The coming week gets its menu from the brochure without asking.
+function ensureMenu() {
+  if (!token || !weeksReady || !recipesLoaded || !offers?.length || selected !== 'next' || currentPlan()) return;
+  const cooks = weekCooks();
+  const plan = makePlan(cooks);
+  if (plan) change({ type: 'plan', plan, cooks, onlyIfEmpty: true });
+}
+function renderWeekSwitch() {
+  for (const root of document.querySelectorAll('.week-switch')) root.innerHTML = [['this', 'Тази седмица', 0], ['next', 'Следващата', 1]].map(([key, label, offset]) => `<button data-week="${key}" aria-pressed="${(selected || 'next') === key}"><strong>${label}</strong><span>${shortDates(monday(offset))}</span></button>`).join('');
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('.week-switch button');
+  if (!button) return;
+  selected = button.dataset.week;
   renderAll();
+  ensureMenu();
+});
+function dealsFor(name, finder) {
+  const recipe = recipes.find(item => item.name === name);
+  if (!recipe || !finder) return '';
+  const deals = new Map();
+  for (const item of recipe.ingredients || []) { const offer = finder(item.name); if (offer?.discount && !deals.has(offer.url)) deals.set(offer.url, { name: L.canonicalName(item.name), offer }); }
+  // Show what matters in the dish first: meat, then the rest, then flour, oil and the like.
+  const rank = ({ name: product }) => ({ meat: 0, pantry: 2, spices: 3 }[L.classify(product)] ?? 1);
+  const top = [...deals.values()].sort((a, b) => rank(a) - rank(b) || b.offer.discount - a.offer.discount).slice(0, 2);
+  return top.length ? `<p class="deals">${top.map(({ name: product, offer }) => `<span>${escapeHtml(product)} ${discountTag(offer)}</span>`).join('')}</p>` : '';
 }
-function replacePlan(plan, message, cooks = state.cooks) {
-  const before = { plan: state.plan, activeMenuId: state.activeMenuId, draft: state.checks.draft };
-  setPlan(plan);
-  toast(message, 'Върни', () => {
-    Object.assign(state, { plan: before.plan, activeMenuId: before.activeMenuId, cooks });
-    state.checks.draft = before.draft || {};
-    save();
-    renderAll();
-  });
+function renderReuse(id) {
+  const weeks = Object.keys(state.weeks).filter(key => key !== id && planOf(key)).sort().reverse();
+  $('#reuse').innerHTML = '<option value="">Избери</option>' + weeks.map(key => `<option value="week:${key}">${weekDates(key)}</option>`).join('') + state.saved.map((item, index) => `<option value="saved:${index}">${escapeHtml(item.name)}</option>`).join('');
+  $('#reuse').closest('label').hidden = !weeks.length && !state.saved.length;
 }
-const swapButton = (kind, run) => `<button class="swap" data-kind="${kind}" data-start="${run.start}" aria-label="Смени ${escapeHtml(run.name)}">Смени</button>`;
 function renderMenu() {
+  renderWeekSwitch();
+  const id = weekId();
   const plan = currentPlan();
-  const entry = activeMenu();
-  $('#weekTitle').textContent = entry?.name || 'Меню за седмицата';
-  $('#makeList').textContent = entry ? 'Към списъка за пазар' : 'Направи кошница и запази';
-  $('#makeList').disabled = !plan;
+  const active = weekOffers(id);
+  const loading = !recipesReady || !weeksReady || (selected !== 'this' && offersLoading);
+  const failed = !$('#offline').hidden;
   $('#generate').disabled = !recipesReady;
-  $('#cooks').value = state.cooks;
-  $('#menuArchive').innerHTML = `<option value="">${entry ? 'Текущо меню' : 'Избери меню'}</option>` + [...state.menuHistory].reverse().map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
-  $('#menuArchive').value = entry?.id || '';
+  $('#generate').textContent = plan ? 'Ново меню' : 'Направи меню';
+  $('#cooks').value = weekCooks();
+  renderReuse(id);
   if (!plan) {
-    $('#weekSummary').textContent = recipesReady ? 'Добави поне една закуска и едно основно ястие в „Рецепти“.' : 'Зареждам рецептите…';
+    const waiting = loading && !failed;
+    $('#weekSummary').textContent = waiting ? 'Подготвям менюто по промоциите в Lidl…' : !recipes.length ? 'Добави поне една закуска и едно основно ястие в „Рецепти“.' : 'Още няма меню за тази седмица.';
     $('#weekOffers').textContent = '';
-    $('#week').innerHTML = recipesReady ? '' : skeleton(4, 'week-skeleton');
+    $('#week').innerHTML = waiting ? skeleton(7, 'week-skeleton') : '';
     return;
   }
   const mains = L.mainRuns(plan);
-  const promoted = offers ? L.buildShopping(plan, recipes, offers).items.filter(item => item.offer).length : 0;
-  $('#weekOffers').textContent = offers ? `${promoted} продукта са в брошурата за ${weekendText()}.` : offersLoading ? 'Гледам промоциите в Lidl…' : 'Офертите не са заредени.';
-  const free = L.DAYS.filter((_, day) => !mains.some(run => Math.floor(run.start / 2) === day)).map(day => day.toLocaleLowerCase('bg'));
+  const breakfasts = L.breakfastRuns(plan);
+  const promoted = active ? L.buildShopping(plan, recipes, active).items.filter(item => item.offer).length : 0;
+  $('#weekOffers').textContent = selected === 'this' ? '' : active ? `По промоциите за ${weekendText()}: ${promoted} продукта от брошурата` : offersLoading ? 'Гледам промоциите в Lidl…' : 'Офертите не са заредени.';
+  const free = L.DAYS.map((_, day) => day).filter(day => !mains.some(run => Math.floor(run.start / 2) === day)).map(lowerDay);
   $('#weekSummary').textContent = `Готвите ${mains.length} пъти.${free.length ? ` Без готвене: ${free.join(', ')}.` : ''}`;
-  $('#week').innerHTML = `
-    <div class="days">${L.DAYS.map((day, index) => `<span style="--s:${index * 2 + 1}">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'][index]}<i>${day}</i></span>`).join('')}</div>
-    <div class="mains">${mains.map(run => {
-    const end = run.start + run.length - 1;
-    return `<article style="--s:${run.start + 1};--n:${run.length}"><button class="dish" data-name="${escapeHtml(run.name)}">${escapeHtml(run.name)}</button><p>Сготви ${dayName(run.start).startsWith('в') ? 'във' : 'в'} ${dayName(run.start)} за ${meal(run.start)}, ${run.portions} порции</p>${run.length > 1 ? `<p>Стига до ${dayName(end)}, ${meal(end)}</p>` : ''}${swapButton('main', run)}</article>`;
-  }).join('')}</div>
-    <h2>Закуски</h2>
-    <div class="breakfasts">${L.breakfastRuns(plan).map(run => `<article style="--s:${run.start * 2 + 1};--n:${run.length * 2}"><button class="dish" data-name="${escapeHtml(run.name)}">${escapeHtml(run.name)}</button><p>${L.DAYS[run.start]}${run.length > 1 ? ` – ${L.DAYS[run.start + run.length - 1].toLocaleLowerCase('bg')}` : ''}</p>${swapButton('breakfast', run)}</article>`).join('')}</div>`;
+  const finder = active?.length ? L.createOfferFinder(active) : null;
+  const cell = (label, kind, run, slot) => {
+    const start = run.start === slot;
+    const cook = kind === 'main' && start;
+    const dish = `<button class="dish" data-name="${escapeHtml(run.name)}">${escapeHtml(run.name)}</button>`;
+    const detail = cook ? `<p class="cook-note">Готвене, ${run.portions} порции</p>${dealsFor(run.name, finder)}` : kind === 'main' ? `<p>Сготвено ${Math.floor(run.start / 2) === Math.floor(slot / 2) ? 'на обяд' : `в${lowerDay(Math.floor(run.start / 2)).startsWith('в') ? 'ъв' : ''} ${lowerDay(Math.floor(run.start / 2))}`}</p>` : '';
+    return `<div class="meal${cook ? ' cook' : start ? '' : ' again'}"><span class="type">${label}</span><div>${dish}${detail}</div>${start ? `<button class="swap" data-kind="${kind}" data-start="${run.start}" aria-label="Смени ${escapeHtml(run.name)}">Смени</button>` : ''}</div>`;
+  };
+  const at = (runs, slot) => runs.find(run => slot >= run.start && slot < run.start + run.length);
+  const first = new Date(`${id}T12:00:00`);
+  $('#week').innerHTML = `<div class="week-labels" aria-hidden="true"><span></span><span>Закуска</span><span>Обяд</span><span>Вечеря</span></div>` + L.DAYS.map((name, day) => {
+    const date = new Date(first.getFullYear(), first.getMonth(), first.getDate() + day, 12);
+    const today = isoDate(date) === isoDate(new Date());
+    return `<section class="day${today ? ' today' : ''}"><h2>${name}<span>${today ? 'днес, ' : ''}${date.toLocaleDateString('bg-BG', { day: 'numeric', month: 'long' })}</span></h2>${cell('Закуска', 'breakfast', at(breakfasts, day), day)}${cell('Обяд', 'main', at(mains, day * 2), day * 2)}${cell('Вечеря', 'main', at(mains, day * 2 + 1), day * 2 + 1)}</section>`;
+  }).join('');
 }
 $('#week').onclick = event => {
   const dish = event.target.closest('.dish');
@@ -137,92 +267,36 @@ $('#week').onclick = event => {
   }
   const swap = event.target.closest('.swap');
   if (!swap) return;
-  const plan = L.swapDish(currentPlan(), swap.dataset.kind, Number(swap.dataset.start), recipes, { offers });
-  if (plan) replacePlan(plan, 'Ястието е сменено.');
+  const plan = L.swapDish(currentPlan(), swap.dataset.kind, Number(swap.dataset.start), recipes, { offers: weekOffers() });
+  if (plan) setPlan(plan, 'Ястието е сменено.');
   else toast('Няма друго подходящо ястие в колекцията.');
 };
-const weekendText = () => {
-  if (!weekend) return 'уикенда';
-  const [from, to] = [weekend.from, weekend.to].map(date => new Date(`${date}T12:00:00`));
-  const format = date => date.toLocaleDateString('bg-BG', { day: 'numeric', month: 'long' });
-  return format(from) === format(to) ? format(from) : from.getMonth() === to.getMonth() ? `${from.getDate()}–${format(to)}` : `${format(from)} – ${format(to)}`;
-};
+const weekendText = () => (weekend ? dateRange(new Date(`${weekend.from}T12:00:00`), new Date(`${weekend.to}T12:00:00`)) : 'уикенда');
 const discountTag = offer => (offer.discount ? `<em class="discount">−${offer.discount}%</em>` : '');
-let variants = [];
-async function openVariants() {
-  $('#variantDialog').showModal();
-  if (!offers) {
-    $('#variantInfo').textContent = 'Гледам промоциите в брошурата…';
-    $('#variants').innerHTML = skeleton(3, 'variants');
-    $('#variantMore').hidden = true;
-    await loadOffers();
-    if (!$('#variantDialog').open) return;
-  }
-  renderVariants();
+function newMenu(cooks) {
+  const plan = makePlan(cooks);
+  if (plan) setPlan(plan, 'Готово е ново меню.', cooks);
+  else toast('Добави поне една закуска и едно основно ястие.');
 }
-function renderVariants() {
-  variants = L.createVariants(recipes, { cooks: state.cooks, previous: currentPlan(), offers });
-  $('#variantMore').hidden = !variants.length;
-  $('#variantInfo').textContent = !variants.length ? 'Добави поне една закуска и едно основно ястие.' : offers ? `По промоциите в Lidl за ${weekendText()}. Готвене: ${state.cooks} пъти.` : 'Офертите не се заредиха, затова менютата не са съобразени с тях.';
-  $('#variants').innerHTML = variants.map(({ title, plan }, index) => {
-    const deals = L.buildShopping(plan, recipes, offers).items.filter(item => item.offer).sort((a, b) => (b.offer.discount || 0) - (a.offer.discount || 0));
-    return `<article><h3>${title}</h3><ul>${L.mainRuns(plan).map(run => `<li><strong>${escapeHtml(run.name)}</strong><span>${L.DAYS[Math.floor(run.start / 2)]}, ${run.portions} порции</span></li>`).join('')}</ul><p>Закуски: ${escapeHtml(L.breakfastRuns(plan).map(run => run.name.toLocaleLowerCase('bg')).join(', '))}</p>${deals.length ? `<div class="deals"><b>${deals.length} продукта в брошурата</b>${deals.slice(0, 5).map(item => `<span>${escapeHtml(item.name)} ${discountTag(item.offer)}</span>`).join('')}</div>` : ''}<button class="primary" data-index="${index}">Избери</button></article>`;
-  }).join('');
-}
-$('#variants').onclick = event => {
-  const variant = variants[event.target.closest('button')?.dataset.index];
-  if (!variant) return;
-  $('#variantDialog').close();
-  if (currentPlan()) replacePlan(variant.plan, 'Менюто е избрано.');
-  else setPlan(variant.plan);
+$('#generate').onclick = () => newMenu(weekCooks());
+$('#cooks').onchange = event => { state.cooks = Number(event.target.value); save(); if (recipesReady) newMenu(state.cooks); };
+$('#reuse').onchange = event => {
+  const [kind, key] = event.target.value.split(':');
+  const plan = kind === 'week' ? planOf(key) : state.saved[key]?.plan;
+  if (plan) setPlan(structuredClone(plan), 'Менюто е повторено.');
 };
-$('#variantMore').onclick = () => { renderVariants(); $('#variantDialog').scrollTo(0, 0); };
-$('#variantClose').onclick = () => $('#variantDialog').close();
-
-function newMenu(previousCooks) {
-  const plan = L.createMenu(recipes, { cooks: state.cooks, previous: currentPlan(), offers });
-  if (!plan) return toast('Добави поне една закуска и едно основно ястие.');
-  if (currentPlan()) replacePlan(plan, 'Готово е ново меню.', previousCooks);
-  else setPlan(plan);
-}
-$('#generate').onclick = () => openVariants();
-$('#cooks').onchange = event => { const previousCooks = state.cooks; state.cooks = Number(event.target.value); save(); if (recipesReady) newMenu(previousCooks); };
-$('#menuArchive').onchange = event => { state.activeMenuId = event.target.value; save(); renderAll(); };
-$('#makeList').onclick = () => {
-  if (activeMenu()) return showTab('shop');
-  $('#menuName').value = `Седмица от ${new Date().toLocaleDateString('bg-BG', { day: 'numeric', month: 'long' })}`;
-  $('#saveMessage').textContent = '';
-  $('#saveDialog').showModal();
-  $('#menuName').select();
-};
-$('#saveCancel').onclick = () => $('#saveDialog').close();
-$('#saveForm').onsubmit = event => {
-  event.preventDefault();
-  const name = $('#menuName').value.trim();
-  if (name.length < 2) { $('#saveMessage').textContent = 'Името трябва да е поне 2 символа.'; return; }
-  if (state.menuHistory.some(entry => entry.name.toLocaleLowerCase('bg') === name.toLocaleLowerCase('bg'))) { $('#saveMessage').textContent = 'Вече има меню с това име.'; return; }
-  const entry = { id: `menu-${Date.now()}`, name, createdAt: new Date().toISOString(), plan: structuredClone(currentPlan()) };
-  state.checks[entry.id] = { ...state.checks.draft };
-  state.menuHistory = [...state.menuHistory, entry].slice(-30);
-  state.activeMenuId = entry.id;
-  const kept = new Set(['draft', ...state.menuHistory.map(item => item.id)]);
-  for (const key of Object.keys(state.checks)) if (!kept.has(key)) delete state.checks[key];
-  save();
-  $('#saveDialog').close();
-  renderAll();
-  showTab('shop');
-};
+$('#toShop').onclick = () => showTab('shop');
 
 /* ---------- Shopping ---------- */
-function shoppingItems() {
-  const plan = currentPlan();
-  const built = plan && recipesReady ? L.buildShopping(plan, recipes, offers) : { items: [], missing: [] };
-  const done = checks();
-  return {
-    missing: built.missing,
-    items: [...built.items.map(item => ({ ...item, done: !!done[item.id] })), ...state.manual.map((item, index) => ({ ...item, id: `manual-${index}`, manual: index }))]
-  };
+function shoppingItems(id = weekId()) {
+  const plan = planOf(id);
+  const week = weekOf(id);
+  const built = plan && recipesReady ? L.buildShopping(plan, recipes, weekOffers(id)) : { items: [], missing: [] };
+  const done = new Set(week.checked);
+  const items = [...built.items, ...week.items.map(item => ({ ...item, manual: true, offer: item.offerUrl && offers?.find(offer => offer.url === item.offerUrl) }))];
+  return { missing: built.missing, items: items.map(item => ({ ...item, done: done.has(item.id) })) };
 }
+const shopRow = item => `<div class="item${item.done ? ' done' : ''}"><label><input type="checkbox" data-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}><span>${escapeHtml(item.name)}${item.offer && !item.done ? `<small><mark>${escapeHtml(item.offer.price)}</mark>${discountTag(item.offer)} ${item.manual ? '' : escapeHtml(item.offer.name)}</small>` : ''}</span><b>${escapeHtml(item.quantity)}</b></label>${item.manual ? `<button class="remove" data-id="${escapeHtml(item.id)}" aria-label="Махни ${escapeHtml(item.name)}">Махни</button>` : ''}</div>`;
 function renderShopping() {
   const { items, missing } = shoppingItems();
   const left = items.filter(item => !item.done && item.category !== 'spices').length;
@@ -231,44 +305,41 @@ function renderShopping() {
   $('#shopSummary').textContent = items.length ? `Остават ${left} продукта, без подправките.` : '';
   $('#shopMissing').hidden = !missing.length;
   $('#shopMissing').textContent = `Няма рецепта за: ${missing.join(', ')}. Продуктите им не са в списъка.`;
-  const spicesOpen = $('.spices')?.open;
-  $('#shoppingList').innerHTML = items.length ? L.CATEGORIES.map(({ id, label }) => {
-    const group = items.filter(item => item.category === id);
-    if (!group.length) return '';
-    const rows = group.map(item => `<div class="item${item.done ? ' done' : ''}"><label><input type="checkbox" data-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}><span>${escapeHtml(item.name)}${item.offer ? `<small><mark>${escapeHtml(item.offer.price)}</mark>${discountTag(item.offer)} ${escapeHtml(item.offer.name)}</small>` : ''}</span><b>${escapeHtml(item.quantity)}</b></label>${item.manual === undefined ? '' : `<button class="remove" data-index="${item.manual}" aria-label="Махни ${escapeHtml(item.name)}">Махни</button>`}</div>`).join('');
-    return id === 'spices' ? `<details class="spices"${spicesOpen ? ' open' : ''}><summary>${label}: провери какво имаш (${group.length})</summary>${rows}</details>` : `<section><h2>${label}</h2>${rows}</section>`;
-  }).join('') : recipesReady ? '<p class="empty">Направи меню и продуктите ще се появят тук.</p>' : skeleton(6, 'list-skeleton');
+  const open = [...document.querySelectorAll('#shoppingList details[open]')].map(node => node.id);
+  const fold = (id, title, group) => (group.length ? `<details class="fold" id="${id}"${open.includes(id) ? ' open' : ''}><summary>${title} (${group.length})</summary>${group.map(shopRow).join('')}</details>` : '');
+  const waiting = items.filter(item => !item.done);
+  const taken = items.filter(item => item.done);
+  $('#clearChecks').hidden = !taken.length;
+  $('#shoppingList').innerHTML = items.length ? `${left ? '' : '<p class="empty">Всичко е взето.</p>'}<div class="groups">${L.CATEGORIES.filter(({ id }) => id !== 'spices').map(({ id, label }) => {
+    const group = waiting.filter(item => item.category === id);
+    return group.length ? `<section><h2>${label}</h2>${group.map(shopRow).join('')}</section>` : '';
+  }).join('')}</div>${fold('spices', 'Подправки: провери какво имаш', waiting.filter(item => item.category === 'spices'))}${fold('taken', 'Взети', taken)}` : recipesReady && weeksReady ? '<p class="empty">Направи меню и продуктите ще се появят тук.</p>' : skeleton(6, 'list-skeleton');
 }
-$('#shoppingList').onchange = event => {
-  const { id } = event.target.dataset;
-  if (id.startsWith('manual-')) state.manual[Number(id.slice(7))].done = event.target.checked;
-  else checks()[id] = event.target.checked;
-  save();
-  renderShopping();
-};
+$('#shoppingList').onchange = event => change({ type: 'check', id: event.target.dataset.id, done: event.target.checked });
 $('#shoppingList').onclick = event => {
   const button = event.target.closest('.remove');
-  if (!button) return;
-  const index = Number(button.dataset.index);
-  const [removed] = state.manual.splice(index, 1);
-  save();
-  renderShopping();
-  toast(`${removed.name} е махнат от списъка.`, 'Върни', () => { state.manual.splice(index, 0, removed); save(); renderShopping(); });
+  if (button) removeItem(button.dataset.id, weekId());
 };
-function addManual(name, quantity, category = L.classify(name)) {
-  state.manual.push({ name, quantity, category, done: false });
-  save();
-  renderShopping();
+function removeItem(itemId, id) {
+  const item = weekOf(id).items.find(entry => entry.id === itemId);
+  if (!item) return;
+  change({ type: 'remove', id: itemId }, id);
+  toast(`${item.name} е махнат от списъка.`, 'Върни', () => change({ type: 'add', item }, id));
 }
 $('#addItemForm').onsubmit = event => {
   event.preventDefault();
   const name = $('#newItem').value.trim();
   if (!name) return;
-  addManual(name, $('#newQty').value.trim());
+  change({ type: 'add', item: { id: `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, name, quantity: $('#newQty').value.trim(), category: L.classify(name), offerUrl: '' } });
   event.target.reset();
   $('#newItem').focus();
 };
-$('#clearChecks').onclick = () => { state.checks[checksKey()] = {}; state.manual.forEach(item => { item.done = false; }); save(); renderShopping(); };
+$('#clearChecks').onclick = () => {
+  const id = weekId();
+  const { checked } = weekOf(id);
+  change({ type: 'uncheck' });
+  toast('Отметките са изчистени.', 'Върни', () => change(checked.map(item => ({ type: 'check', id: item, done: true })), id));
+};
 $('#copyList').onclick = async () => {
   const { items } = shoppingItems();
   if (!items.length) return;
@@ -294,10 +365,23 @@ function renderRecipes() {
     return `<details class="recipe-card" data-name="${escapeHtml(recipe.name)}"${openRecipes.has(recipe.name) ? ' open' : ''}><summary><strong>${escapeHtml(recipe.name)}</strong><span>${portions} порции · ${escapeHtml([mealLabels[recipe.category], ...(recipe.tags || []).map(item => tagLabels[item] || item)].join(', '))}</span></summary>
       <ul>${(recipe.ingredients || []).map(item => `<li>${escapeHtml(item.name)}<b>${escapeHtml(L.scaleQuantity(item.quantity, portions / servings))}</b></li>`).join('')}</ul>
       <ol>${(recipe.instructions || []).map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol>
-      ${/^https?:\/\//i.test(recipe.source || '') ? `<a href="${escapeHtml(recipe.source)}" target="_blank" rel="noopener noreferrer">Източник</a>` : ''}</details>`;
+      ${/^https?:\/\//i.test(recipe.source || '') ? `<a href="${escapeHtml(recipe.source)}" target="_blank" rel="noopener noreferrer">Източник</a>` : ''}<button class="delete" data-id="${escapeHtml(recipe._id)}">Изтрий рецептата</button></details>`;
   }).join('') : '<p class="empty">Няма рецепти за този избор.</p>';
 }
 $('#recipeCards').addEventListener('toggle', event => { const { name } = event.target.dataset; if (event.target.open) openRecipes.add(name); else openRecipes.delete(name); }, true);
+$('#recipeCards').onclick = event => {
+  const button = event.target.closest('.delete');
+  if (!button) return;
+  if (!button.dataset.sure) { button.dataset.sure = '1'; button.textContent = 'Натисни пак, за да я изтриеш завинаги'; return; }
+  withBusy(button, 'Изтривам…', async () => {
+    try {
+      await api(`/api/recipes/${button.dataset.id}`, { method: 'DELETE' });
+      storeRecipes(recipes.filter(recipe => recipe._id !== button.dataset.id));
+      renderAll();
+      toast('Рецептата е изтрита.');
+    } catch (error) { toast(error.message); }
+  });
+};
 for (const id of ['#filterScope', '#filterCategory', '#filterTag']) $(id).onchange = renderRecipes;
 
 function storeRecipes(next) {
@@ -305,25 +389,27 @@ function storeRecipes(next) {
   recipesReady = true;
   try { localStorage.setItem(RECIPES_KEY, JSON.stringify(recipes)); } catch { /* The copy only speeds up the next start. */ }
 }
-// Older versions kept one mixed list; keep only what was added by hand or from offers.
-function migrateOldList() {
-  if (!Array.isArray(state.list)) return;
+// The first version kept everything on the phone: old menus stay in the reuse list, own products move to the shared list.
+function migrateOldState() {
+  if (state.migrated) return;
+  const old = readStored(OLD_KEY, {});
   const known = new Set(recipes.flatMap(recipe => (recipe.ingredients || []).map(item => item.name.toLocaleLowerCase('bg'))));
-  for (const [name, quantity] of state.list.flatMap(group => (Array.isArray(group?.[1]) ? group[1] : []))) {
-    if (name && !known.has(String(name).toLocaleLowerCase('bg'))) state.manual.push({ name: String(name), quantity: String(quantity || ''), category: L.classify(name), done: false });
-  }
-  delete state.list;
-  delete state.checked;
+  const listed = (Array.isArray(old.list) ? old.list : []).flatMap(group => (Array.isArray(group?.[1]) ? group[1] : [])).filter(([name]) => name && !known.has(String(name).toLocaleLowerCase('bg'))).map(([name, quantity]) => ({ name, quantity }));
+  const ops = [...(Array.isArray(old.manual) ? old.manual : []), ...listed].filter(item => item?.name && !item.done).map(item => ({ type: 'add', item: { id: `old:${String(item.name).slice(0, 140)}`, name: String(item.name), quantity: String(item.quantity || ''), category: item.category || L.classify(String(item.name)), offerUrl: '' } }));
+  state.saved = (Array.isArray(old.menuHistory) ? old.menuHistory : []).filter(entry => entry?.name && L.isFullWeek(entry.plan)).map(({ name, plan }) => ({ name, plan })).reverse();
+  if (L.isFullWeek(old.plan)) state.saved.unshift({ name: 'Последното незаписано меню', plan: old.plan });
+  if ([3, 4, 5].includes(old.cooks)) state.cooks = old.cooks;
+  state.migrated = true;
   save();
+  if (ops.length) change(ops, monday(1));
 }
 async function loadRecipes() {
   storeRecipes(await api('/api/recipes'));
-  migrateOldList();
-  if (!currentPlan()) {
-    const plan = L.createMenu(recipes, { cooks: state.cooks, offers });
-    if (plan) { state.plan = plan; save(); }
-  }
+  recipesLoaded = true;
+  migrateOldState();
   renderAll();
+  renderAiNeed();
+  ensureMenu();
 }
 const afterAdding = recipe => { storeRecipes([...recipes, recipe]); $('#filterScope').value = 'all'; openRecipes.add(recipe.name); renderAll(); };
 $('#recipeImportForm').onsubmit = event => {
@@ -363,20 +449,31 @@ $('#recipeForm').onsubmit = event => {
 /* ---------- AI recipe search ---------- */
 let aiTimer;
 let aiFound = [];
+let aiInfo = null;
+// Brochure products with fewer than two dishes in our collection.
+const aiGaps = () => (recipesReady && offers?.length ? L.coverage(recipes, offers).filter(row => row.dishes < 2) : null);
+function renderAiNeed() {
+  const gaps = aiGaps();
+  $('#aiNeed').textContent = !gaps ? 'Сравнявам рецептите с брошурата…' : gaps.length ? `Малко рецепти имате за: ${gaps.map(row => row.name.toLocaleLowerCase('bg')).join(', ')}.` : `${recipes.length} рецепти покриват основните продукти в брошурата. AI не е нужен сега.`;
+  $('#aiSearch').hidden = !gaps?.length && aiInfo?.status !== 'running';
+}
 async function checkAi() {
   clearTimeout(aiTimer);
   if (!token) return;
   const button = $('#aiSearch');
   try {
     const result = await api('/api/ai');
+    aiInfo = result;
+    renderAiNeed();
     const running = result.status === 'running';
     button.disabled = running || !result.enabled;
     button.classList.toggle('busy', running);
     button.textContent = running ? 'Търся…' : 'Потърси с AI';
-    if (!result.enabled) $('#aiMessage').textContent = 'Още не е включено: в Render липсва AI ключ.';
+    if (!result.enabled) $('#aiMessage').textContent = 'AI още не е включен: в Render липсва ключ.';
     else if (running) $('#aiMessage').textContent = 'Търся рецепти в интернет. Отнема няколко минути, можеш да разглеждаш останалото.';
     else if (result.status === 'error') $('#aiMessage').textContent = result.error;
     else $('#aiMessage').textContent = `${result.status !== 'done' ? '' : result.recipes.length ? `Запазени нови рецепти: ${result.recipes.length}. ` : 'Не намерих подходящи нови рецепти. '}Изразходвани ${result.spentUsd.toLocaleString('bg-BG')} от ${result.budgetUsd} долара.`;
+    if (result.products) $('#aiMessage').textContent += ` В базата има копие на ${result.products} продукта от брошури.`;
     aiFound = result.status === 'done' ? result.recipes : [];
     renderAi();
     // The server has already saved them; bring them into the menu suggestions.
@@ -389,28 +486,33 @@ function renderAi() {
 }
 $('#aiSearch').onclick = async () => {
   $('#aiSearch').disabled = true;
-  try { await api('/api/ai', { method: 'POST' }); await checkAi(); }
+  try { await api('/api/ai', { method: 'POST', body: JSON.stringify({ focus: (aiGaps() || []).map(row => `${row.name}: ${row.offer.name}`.slice(0, 60)) }) }); await checkAi(); }
   catch (error) { $('#aiMessage').textContent = error.message; $('#aiSearch').disabled = false; }
 };
 /* ---------- Offers ---------- */
 $('#offerCategoryFilter').innerHTML = '<option value="">Всички категории</option>' + Object.entries(offerLabels).map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
 function renderOffers() {
   if (!offers) return;
+  const added = new Set(weekOf(monday(1)).items.map(item => item.offerUrl));
+  const needed = new Map(shoppingItems(monday(1)).items.filter(item => !item.manual && item.offer).map(item => [item.offer.url, item]));
   const query = $('#offerSearch').value.trim().toLocaleLowerCase('bg');
   const category = $('#offerCategoryFilter').value;
   const shown = offers.filter(offer => (!category || offer.category === category) && (!query || `${offer.name} ${offer.topic || ''}`.toLocaleLowerCase('bg').includes(query)));
   $('#offerStatus').textContent = `Показани ${shown.length} от ${offers.length} оферти.`;
   $('#offerList').innerHTML = shown.length ? Object.entries(offerLabels).map(([id, label]) => {
     const group = shown.filter(offer => offer.category === id);
-    return group.length ? `<h2>${label}</h2><div class="offers">${group.map(offer => `<article class="offer"><img src="${escapeHtml(offer.image)}" alt="" loading="lazy" width="84" height="84"><div><strong>${escapeHtml(offer.name)}</strong><p class="price"><mark>${offer.previousPrice ? `<del>${escapeHtml(offer.previousPrice)}</del>` : ''}${escapeHtml(offer.price || 'Виж цената')}</mark>${discountTag(offer)}</p><p>${escapeHtml(offer.measure || '')}</p><p>${escapeHtml(offer.validity || '')} <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener">Виж</a></p></div><button class="secondary" data-index="${offers.indexOf(offer)}">Добави в списъка</button></article>`).join('')}</div>` : '';
+    return group.length ? `<h2>${label}</h2><div class="offers">${group.map(offer => `<article class="offer${added.has(offer.url) ? ' added' : ''}"><img src="${escapeHtml(offer.image)}" alt="" loading="lazy" width="84" height="84"><div><strong>${escapeHtml(offer.name)}</strong><p class="price"><mark>${offer.previousPrice ? `<del>${escapeHtml(offer.previousPrice)}</del>` : ''}${escapeHtml(offer.price || 'Виж цената')}</mark>${discountTag(offer)}</p><p>${escapeHtml(offer.measure || '')}</p><p>${escapeHtml(offer.validity || '')} <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener">Виж</a></p>${needed.has(offer.url) ? `<p class="needed">Вече е в менюто: ${escapeHtml(needed.get(offer.url).name)} ${escapeHtml(needed.get(offer.url).quantity)}</p>` : ''}</div><button class="${added.has(offer.url) ? 'primary' : 'secondary'}" data-index="${offers.indexOf(offer)}" aria-pressed="${added.has(offer.url)}">${added.has(offer.url) ? '✓ Добавено' : 'Добави в списъка'}</button></article>`).join('')}</div>` : '';
   }).join('') : '<p class="empty">Няма такива оферти.</p>';
 }
 $('#offerList').onclick = event => {
   const offer = offers?.[Number(event.target.closest('button')?.dataset.index)];
   if (!offer) return;
+  const id = monday(1);
+  const existing = weekOf(id).items.find(item => item.offerUrl === offer.url);
+  if (existing) return removeItem(existing.id, id);
   const category = { drinks: 'other', household: 'other' }[offer.category] || offer.category;
-  addManual(offer.name, offer.measure || '', category);
-  toast(`${offer.name} е в списъка.`);
+  change({ type: 'add', item: { id: `o:${offer.url.slice(-140)}`, name: offer.name, quantity: offer.measure || '', category, offerUrl: offer.url } }, id);
+  toast(`${offer.name} е в списъка.`, 'Към списъка', () => { selected = 'next'; renderAll(); showTab('shop'); });
 };
 let offersLoading = false;
 let offersPromise;
@@ -423,12 +525,13 @@ async function fetchOffers(refresh) {
   $('#offerDates').textContent = 'Зареждам офертите…';
   $('#offerStatus').textContent = '';
   $('#offerList').innerHTML = skeleton(6, 'offers');
+  renderMenu();
   await withBusy($('#loadOffers'), 'Зареждам…', async () => {
     try {
       const result = await api(`/api/offers${refresh ? '?refresh=1' : ''}`);
       offers = result.offers || [];
       weekend = result.weekend;
-      $('#offerDates').textContent = `Валидни за ${weekendText()}.`;
+      $('#offerDates').textContent = `Валидни за ${weekendText()}. Добавеното отива в списъка за ${weekDates(monday(1))}.${result.fromCopy ? ' Сайтът с офертите не отговаря, затова показвам копието от вашата база.' : ''}`;
       renderOffers();
     } catch (error) {
       $('#offerDates').textContent = error.message;
@@ -436,15 +539,16 @@ async function fetchOffers(refresh) {
     }
   });
   offersLoading = false;
-  renderMenu();
-  renderShopping();
+  renderAll();
+  renderAiNeed();
+  ensureMenu();
 }
 $('#offerSearch').oninput = renderOffers;
 $('#offerCategoryFilter').onchange = renderOffers;
 $('#loadOffers').onclick = () => loadOffers(true);
 
 /* ---------- Session and navigation ---------- */
-function renderAll() { renderMenu(); renderShopping(); renderRecipes(); }
+function renderAll() { renderMenu(); renderShopping(); renderRecipes(); renderOffers(); }
 function showTab(id) {
   document.querySelectorAll('.panel').forEach(panel => panel.classList.toggle('active', panel.id === id));
   document.querySelectorAll('.tab').forEach(tab => { const on = tab.dataset.tab === id; tab.classList.toggle('active', on); if (on) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current'); });
@@ -457,7 +561,7 @@ document.querySelectorAll('.tab').forEach(tab => { tab.onclick = () => showTab(t
 function showApp(on) { $('#loginGate').hidden = on; $('#appShell').hidden = !on; }
 function endSession(message = '') {
   token = '';
-  sessionStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(TOKEN_KEY);
   showApp(false);
   $('#loginError').textContent = message;
 }
@@ -471,7 +575,7 @@ $('#recipeLogin').onsubmit = event => {
     try {
       const result = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: $('#loginUsername').value, password: $('#loginPassword').value }) });
       token = result.token;
-      sessionStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(TOKEN_KEY, token);
       $('#loginPassword').value = '';
       message.textContent = '';
       start();
@@ -482,10 +586,12 @@ function start() {
   showApp(true);
   if (!offers) loadOffers();
   renderAll();
+  sync(true);
   loadRecipes().catch(error => {
     if (error.status === 401) return;
     if (!recipesReady) $('#weekSummary').textContent = error.message;
     toast(error.message, 'Опитай пак', start);
   });
 }
+selected = Object.keys(state.weeks).length ? defaultWeek() : '';
 if (token) start(); else showApp(false);

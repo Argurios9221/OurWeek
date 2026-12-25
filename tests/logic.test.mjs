@@ -6,7 +6,7 @@ import '../logic.js';
 const L = globalThis.OurWeek;
 const read = name => JSON.parse(fs.readFileSync(new URL(`../api/data/${name}`, import.meta.url)));
 const details = new Map(read('recipe-details.json').map(recipe => [recipe.name, recipe]));
-const recipes = read('seed-recipes.json').map(recipe => ({ ...recipe, ingredients: details.get(recipe.name).ingredients.map(([name, quantity]) => ({ name, quantity })) }));
+const recipes = read('seed-recipes.json').map(recipe => ({ ...recipe, ingredients: details.get(recipe.name)?.ingredients.map(([name, quantity]) => ({ name, quantity })) || recipe.ingredients }));
 const quantity = (list, name) => list.items.find(item => item.name === name)?.quantity;
 const week = (breakfast, main) => L.DAYS.map(day => ({ day, items: [['Закуска', breakfast], ['Обяд', main], ['Вечеря', main]] }));
 
@@ -80,31 +80,26 @@ test('matches products to offers without lookalikes', () => {
 });
 test('offers steer the menu but do not break its rules', () => {
   const offers = [offer('Леща 500 g', 'pantry', 1, 40), offer('Пилешко филе', 'meat', 5, 40), offer('Спанак', 'produce', 2, 40)];
-  let hits = 0;
-  for (let i = 0; i < 30; i += 1) {
-    let seed = i + 1;
-    const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    const [variant] = L.createVariants(recipes, { cooks: 4, offers, random });
-    const runs = L.mainRuns(variant.plan);
-    assert.equal(runs.length, 4);
-    if (runs.some(run => run.name === 'Яхния от леща и спанак') && runs.some(run => run.name === 'Пилешка супа')) hits += 1;
-  }
-  assert.ok(hits >= 27, `${hits} of 30`);
-});
-test('gives three different weeks', () => {
-  const variants = L.createVariants(recipes, { cooks: 4 });
-  assert.equal(variants.length, 3);
-  assert.equal(new Set(variants.map(({ plan }) => L.mainRuns(plan).map(run => run.name).sort().join())).size, 3);
-});
-test('the light week has little meat and weekday cooking happens in the evening', () => {
-  let heavy = 0;
+  const names = new Set(['Леща', 'Пилешко месо', 'Спанак']);
+  const uses = name => recipes.find(recipe => recipe.name === name).ingredients.some(item => names.has(L.canonicalName(item.name)));
+  let promoted = 0;
   let lunches = 0;
-  for (let i = 0; i < 20; i += 1) {
-    const plan = L.createVariants(recipes, { cooks: 4 }).at(-1).plan;
-    for (const run of L.mainRuns(plan)) {
-      if (['mince', 'meat'].includes(L.dishGroup(recipes.find(recipe => recipe.name === run.name)))) heavy += 1;
-      if (run.start % 2 === 0 && run.start > 0 && run.start < 10) lunches += 1;
-    }
+  for (let i = 0; i < 30; i += 1) {
+    const runs = L.mainRuns(L.createMenu(recipes, { cooks: 4, offers }));
+    assert.equal(new Set(runs.map(run => run.name)).size, 4);
+    promoted += runs.filter(run => uses(run.name)).length;
+    lunches += runs.filter(run => run.start % 2 === 0 && run.start > 0 && run.start < 10).length;
   }
-  assert.ok(heavy <= 40 && lunches <= 10, `meat ${heavy}, weekday lunches ${lunches}`);
+  assert.ok(promoted >= 75, `${promoted} of 120 dishes use offers`);
+  assert.ok(lunches <= 15, `${lunches} weekday lunches`);
+});
+test('shows which brochure products have too few dishes', () => {
+  const rows = L.coverage([{ name: 'А', category: 'dinner', ingredients: [{ name: 'Смесена кайма' }] }], [offer('Кайма смес', 'meat'), offer('Нахут 400 g', 'pantry')]);
+  assert.deepEqual(rows.map(row => [row.name, row.dishes]), [['Кайма', 1], ['Нахут', 0]]);
+});
+test('every built-in recipe can be shopped by amount', () => {
+  for (const recipe of recipes) {
+    assert.ok(recipe.servings >= 1 && recipe.instructions.length, recipe.name);
+    for (const item of recipe.ingredients.filter(item => /\d/.test(item.quantity))) assert.ok(L.measure(item.name, item.quantity), `${recipe.name}: ${item.name} ${item.quantity}`);
+  }
 });

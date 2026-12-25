@@ -11,10 +11,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261225c">
+  <link rel="stylesheet" href="styles.css?v=20261225d">
 </head>
 <body>
   <div id="progress" class="progress" role="progressbar" aria-label="Зареждане" hidden></div>
+
+  <div class="photo" aria-hidden="true"></div>
 
   <section id="loginGate" class="login" aria-labelledby="loginTitle" hidden>
     <form id="recipeLogin">
@@ -39,21 +41,22 @@
     </nav>
 
     <main>
+      <p id="offline" class="notice" role="status" hidden>Няма връзка със сървъра. Промените се пазят тук и ще се изпратят сами.</p>
       <section id="menu" class="panel active">
-        <div class="band">
-          <div class="head"><div><h1 id="weekTitle">Меню за седмицата</h1><p id="weekSummary" aria-live="polite"></p></div>
-            <button id="generate" class="light">Предложи меню</button></div>
-          <p id="weekOffers" class="week-offers" role="status"></p>
-          <div id="week" class="week"></div>
-        </div>
+        <div class="week-switch" role="group" aria-label="Седмица"></div>
+        <div class="head"><div><h1>Меню</h1><p id="weekSummary" aria-live="polite"></p><p id="weekOffers" class="week-offers" role="status"></p></div>
+          <button id="generate" class="light">Ново меню</button></div>
+        <div id="week" class="week"></div>
         <div class="menu-tools">
           <label for="cooks">Готвене на седмица<select id="cooks"><option value="3">3 пъти</option><option value="4">4 пъти</option><option value="5">5 пъти</option></select></label>
-          <label for="menuArchive">Запазени менюта<select id="menuArchive"></select></label>
-          <button id="makeList" class="primary">Направи кошница и запази</button>
+          <label for="reuse">Повтори предишно меню<select id="reuse"></select></label>
+          <button id="toShop" class="primary">Към списъка за пазар</button>
         </div>
+        <p class="hint">Менюто и списъкът се пазят сами и са общи за двата телефона.</p>
       </section>
 
       <section id="shop" class="panel">
+        <div class="week-switch" role="group" aria-label="Седмица"></div>
         <div class="head"><div><h1>Списък за пазар</h1><p id="shopSummary"></p></div><button id="clearChecks" class="secondary">Изчисти отметките</button></div>
         <p id="shopMissing" class="notice" hidden></p>
         <div id="shoppingList" class="shopping-list"></div>
@@ -64,7 +67,7 @@
 
       <section id="recipes" class="panel">
         <div class="head"><div><h1>Рецепти</h1><p>Количествата за тази седмица вече са преизчислени за порциите, които готвите.</p></div></div>
-        <section class="ai" aria-labelledby="aiTitle"><div><h2 id="aiTitle">Нови рецепти по промоциите</h2><p id="aiMessage" role="status" aria-live="polite">AI търси в интернет ястия с продуктите от брошурата и ги запазва в колекцията.</p></div><button id="aiSearch" class="primary">Потърси с AI</button><div id="aiResults"></div></section>
+        <section class="ai" aria-labelledby="aiTitle"><div><h2 id="aiTitle">Рецепти за промоциите</h2><p id="aiNeed"></p><p id="aiMessage" role="status" aria-live="polite"></p></div><button id="aiSearch" class="primary">Потърси с AI</button><div id="aiResults"></div></section>
         <div class="filters"><select id="filterScope" aria-label="Кои рецепти"><option value="week">От това меню</option><option value="all">Цялата колекция</option></select><select id="filterCategory" aria-label="Филтър по хранене"><option value="">Всички хранения</option><option value="breakfast">Закуска</option><option value="lunch">Обяд</option><option value="dinner">Вечеря</option></select><select id="filterTag" aria-label="Филтър по таг"><option value="">Всички тагове</option><option value="vegetarian">Вегетарианско</option><option value="chicken">Пилешко</option><option value="pork">Свинско</option><option value="beef">Телешко</option><option value="sweet">Сладко</option><option value="salad">Салати</option><option value="soup">Супи</option><option value="grill">Скара</option><option value="fish">Риба</option><option value="legumes">Бобови</option><option value="pasta">Паста</option><option value="snack">Закуски</option><option value="other">Друго</option></select></div>
         <div id="recipeCards" class="recipe-cards"></div>
         <details class="box"><summary>Добави рецепта от интернет</summary>
@@ -83,9 +86,8 @@
     </main>
   </div>
 
-  <dialog id="variantDialog" class="wide" aria-labelledby="variantTitle"><div class="head"><div><h2 id="variantTitle">Избери меню</h2><p id="variantInfo"></p></div><button type="button" id="variantClose" class="secondary">Затвори</button></div><div id="variants" class="variants"></div><button type="button" id="variantMore" class="secondary">Други варианти</button></dialog>
-  <dialog id="saveDialog" aria-labelledby="saveTitle"><form id="saveForm" class="form"><h2 id="saveTitle">Запази менюто</h2><label for="menuName">Име</label><input id="menuName" minlength="2" maxlength="60" required><p id="saveMessage" class="message" role="status"></p><div class="actions"><button type="button" id="saveCancel" class="secondary">Отказ</button><button class="primary" type="submit">Запази и отвори списъка</button></div></form></dialog>
+  <footer class="credit">Снимка: <a href="https://commons.wikimedia.org/wiki/File:Somain_-_Lidl_(01).JPG" target="_blank" rel="noopener">Jérémy-Günther-Heinz Jähnick</a>, <a href="https://creativecommons.org/licenses/by-sa/3.0/deed.bg" target="_blank" rel="noopener">CC BY-SA 3.0</a>, изрязана</footer>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden><span></span><button type="button"></button></div>
-  <script src="api-config.js"></script><script src="logic.js?v=20261225c"></script><script src="app.js?v=20261225c"></script>
+  <script src="api-config.js"></script><script src="logic.js?v=20261225d"></script><script src="app.js?v=20261225d"></script>
 </body>
 </html>

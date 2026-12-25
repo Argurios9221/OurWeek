@@ -28,5 +28,7 @@ jobs:
           node --check api/server.js
           node --check api/recipe-import.js
           node --check api/ai-recipes.js
+          node --check api/weeks.js
+          node --check api/products.js
           node --check logic.js
           node --check app.js

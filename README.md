@@ -11,13 +11,19 @@ The current frontend is a static site. Open `index.html` in a browser or run it 
 
 The menu is for two people. Main dishes are cooked 3, 4 or 5 times a week and each covers consecutive meals. The shopping list scales every recipe by its `servings`, so new recipes need a correct serving count.
 
-Menus, shopping ticks and manually added products are stored in the browser of each device.
+Each week (keyed by its Monday) is one document in the `weeks` collection: menu, ticks and manually added products. It is shared by all signed-in devices. Changes show at once, are sent as small atomic updates (`api/weeks.js`), and wait in the browser when there is no connection. Open pages refresh every 15 seconds.
+
+The brochure is for the coming weekend, so the menu for the following week is made from it automatically when that week is still empty.
 
 ### Lidl offers and AI
 
-Menu suggestions use the offers valid for the coming weekend. Dishes with discounted main products score higher.
+Every downloaded offer is copied to the `products` collection with its price history (`api/products.js`). The copy is used when the offers site is down.
 
-`api/ai-recipes.js` searches the web for new recipes that match the offers. It needs `ANTHROPIC_API_KEY` in the Render environment. Spending is estimated in the `aiusages` collection and new searches stop at `AI_BUDGET_USD` (default 20, in total). Also set a spend limit in the Claude Console. Every found recipe is saved to the collection automatically.
+Menus use the offers valid for the coming weekend. Dishes with discounted main products score higher.
+
+`api/ai-recipes.js` searches the web for new recipes that match the offers. It needs `ANTHROPIC_API_KEY` in the Render environment. Spending is estimated in the `aiusages` collection and new searches stop at `AI_BUDGET_USD` (default 20, in total). Also set a spend limit in the Claude Console. Every found recipe is saved to the collection automatically. The button appears only when a main brochure product has fewer than two dishes in the collection.
+
+The background photo is by Jérémy-Günther-Heinz Jähnick, CC BY-SA 3.0; keep the credit in the page footer.
 
 ### Tests
 

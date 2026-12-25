@@ -8,6 +8,8 @@ import mongoose from 'mongoose';
 import { rateLimit } from 'express-rate-limit';
 import { importRecipeFromUrl } from './recipe-import.js';
 import { RESERVE_USD, saveRecipes, suggestRecipes } from './ai-recipes.js';
+import { countProducts, saveProducts, savedOffers } from './products.js';
+import { registerWeeks } from './weeks.js';
 
 const required = ['MONGODB_URI', 'WEB_ORIGIN', 'APP_USERS_JSON', 'JWT_SECRET'];
 for (const name of required) {
@@ -61,8 +63,8 @@ app.post('/api/auth/login', limiter, async (req, res) => {
   const user = users.find(candidate => String(candidate.username || candidate.email).trim().toLowerCase() === username);
   const validPassword = await bcrypt.compare(password, user?.passwordHash || users[0].passwordHash);
   if (!user || !validPassword) return res.status(401).json({ error: 'Грешно потребителско име или парола.' });
-  const token = jwt.sign({ sub: username }, process.env.JWT_SECRET, { expiresIn: '8h', issuer: 'ourweek-api', audience: 'ourweek-app' });
-  res.json({ token, expiresIn: 28800 });
+  const token = jwt.sign({ sub: username }, process.env.JWT_SECRET, { expiresIn: '60d', issuer: 'ourweek-api', audience: 'ourweek-app' });
+  res.json({ token, expiresIn: 60 * 24 * 3600 });
 });
 
 function requireLogin(req, res, next) {
@@ -134,6 +136,11 @@ async function downloadOffers() {
   let totalCatalog = 0;
   let totalPages = 1;
 
+  const finish = (list, extra = {}) => {
+    offerCache = { source: 'ePromocii', checkedAt: new Date().toISOString(), weekend: { from: weekendStart, to: weekendEnd }, totalCatalog, weekendFiltered: true, offers: list, ...extra };
+    offerCacheAt = Date.now();
+    return offerCache;
+  };
   const loadPage = async page => {
     const url = new URL('https://epromocii.bg/wp-json/ebroshuri/v1/products');
     url.search = new URLSearchParams({ store: 'lidl', current: '0', page: String(page), per_page: '60' }).toString();
@@ -144,12 +151,21 @@ async function downloadOffers() {
     totalPages = Number(data.total_pages || totalPages);
     return Array.isArray(data.items) ? data.items : [];
   };
-  const pages = [await loadPage(1)];
-  // Newest offers come first; stop at the first page where everything has expired.
-  const expired = items => items.length > 0 && items.every(item => item.valid_to && item.valid_to < weekendStart);
-  while (pages.length < Math.min(totalPages, 20) && !pages.some(expired)) {
-    const next = Array.from({ length: Math.min(4, Math.min(totalPages, 20) - pages.length) }, (_, index) => pages.length + 1 + index);
-    pages.push(...await Promise.all(next.map(loadPage)));
+  const pages = [];
+  try {
+    pages.push(await loadPage(1));
+    // Newest offers come first; stop at the first page where everything has expired.
+    const expired = items => items.length > 0 && items.every(item => item.valid_to && item.valid_to < weekendStart);
+    while (pages.length < Math.min(totalPages, 20) && !pages.some(expired)) {
+      const next = Array.from({ length: Math.min(4, Math.min(totalPages, 20) - pages.length) }, (_, index) => pages.length + 1 + index);
+      pages.push(...await Promise.all(next.map(loadPage)));
+    }
+  } catch (error) {
+    // The source is down: use our own copy of the products.
+    const saved = await savedOffers(weekendStart, weekendEnd);
+    if (!saved.length) throw error;
+    console.error('Lidl offers come from our copy:', error.message);
+    return finish(saved, { fromCopy: true });
   }
 
   const seen = new Set();
@@ -168,7 +184,7 @@ async function downloadOffers() {
         name, category, image, url: productUrl, unitPrice: Number(item.unit_price_eur) || null, unit: String(item.unit_price_unit || ''),
         discount: Number(item.old_price_eur) > Number(item.price_eur) ? Math.round((1 - item.price_eur / item.old_price_eur) * 100) : 0,
         topic: String(item.category_name || item.topic_name || ''),
-        measure: String(item.measure || ''), price: formatOfferPrice(item.price_eur),
+        measure: String(item.measure || ''), price: formatOfferPrice(item.price_eur), priceValue: Number(item.price_eur) || null, oldPriceValue: Number(item.old_price_eur) || null,
         previousPrice: formatOfferPrice(item.old_price_eur), validFrom, validTo,
         validity: validFrom && validTo ? `Важи ${validFrom.split('-').reverse().join('.')} – ${validTo.split('-').reverse().join('.')}` : 'Провери периода в Lidl',
         brochureUrl: String(item.brochure_page_url || item.brochure_url || '')
@@ -179,13 +195,8 @@ async function downloadOffers() {
     }
   }
 
-  offerCache = {
-    source: 'ePromocii', checkedAt: new Date().toISOString(),
-    weekend: { from: weekendStart, to: weekendEnd },
-    totalCatalog, weekendFiltered: true, offers
-  };
-  offerCacheAt = Date.now();
-  return offerCache;
+  saveProducts(offers).catch(error => console.error('Unable to copy the products:', error.message));
+  return finish(offers);
 }
 
 app.get('/api/health', (_req, res) => res.json({ ok: mongoose.connection.readyState === 1 }));
@@ -211,6 +222,7 @@ app.post('/api/recipes/import', requireLogin, recipeImportLimiter, async (req, r
     next(error);
   }
 });
+registerWeeks(app, requireLogin);
 app.use('/api/recipes', requireLogin);
 app.get('/api/recipes', async (req, res, next) => {
   try {
@@ -255,12 +267,12 @@ const AI_BUDGET_USD = Number(process.env.AI_BUDGET_USD || 20);
 const AiUsage = mongoose.model('AiUsage', new mongoose.Schema({ _id: String, spentUsd: { type: Number, default: 0 } }, { versionKey: false }));
 let aiJob = { status: 'idle' };
 
-async function runAiSearch() {
+async function runAiSearch(focus) {
   let cost = 0;
   try {
     const [{ offers }, saved] = await Promise.all([getCurrentOffers(), Recipe.find({}, 'name').lean()]);
     const food = offers.filter(offer => ['meat', 'dairy', 'produce', 'pantry'].includes(offer.category));
-    const found = await suggestRecipes({ offers: food, existing: saved.map(recipe => recipe.name), onCost: amount => { cost += amount; } });
+    const found = await suggestRecipes({ focus, offers: food, existing: saved.map(recipe => recipe.name), onCost: amount => { cost += amount; } });
     const recipes = await saveRecipes(found, recipe => Recipe.create(recipe));
     if (found.length && !recipes.length) throw new Error('none of the found recipes could be saved');
     aiJob = { status: 'done', recipes };
@@ -275,11 +287,11 @@ async function runAiSearch() {
 
 app.get('/api/ai', requireLogin, async (_req, res, next) => {
   try {
-    const usage = await AiUsage.findById('total').lean();
-    res.json({ ...aiJob, enabled: Boolean(process.env.ANTHROPIC_API_KEY), spentUsd: Math.round((usage?.spentUsd || 0) * 100) / 100, budgetUsd: AI_BUDGET_USD });
+    const [usage, products] = await Promise.all([AiUsage.findById('total').lean(), countProducts()]);
+    res.json({ ...aiJob, products, enabled: Boolean(process.env.ANTHROPIC_API_KEY), spentUsd: Math.round((usage?.spentUsd || 0) * 100) / 100, budgetUsd: AI_BUDGET_USD });
   } catch (error) { next(error); }
 });
-app.post('/api/ai', requireLogin, async (_req, res, next) => {
+app.post('/api/ai', requireLogin, async (req, res, next) => {
   if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: 'Търсенето с AI още не е включено.' });
   if (aiJob.status === 'running') return res.status(202).json(aiJob);
   const previous = aiJob;
@@ -288,7 +300,7 @@ app.post('/api/ai', requireLogin, async (_req, res, next) => {
     await AiUsage.updateOne({ _id: 'total' }, { $setOnInsert: { spentUsd: 0 } }, { upsert: true });
     const reserved = await AiUsage.updateOne({ _id: 'total', spentUsd: { $lte: AI_BUDGET_USD - RESERVE_USD } }, { $inc: { spentUsd: RESERVE_USD } });
     if (!reserved.modifiedCount) { aiJob = previous; return res.status(402).json({ error: 'Бюджетът за AI е изчерпан.' }); }
-    runAiSearch();
+    runAiSearch(Array.isArray(req.body?.focus) ? req.body.focus.map(value => String(value).slice(0, 60)).slice(0, 12) : []);
     res.status(202).json(aiJob);
   } catch (error) { aiJob = previous; next(error); }
 });

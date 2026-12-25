@@ -241,10 +241,10 @@
   const bestFresh = recipe => hasTag(recipe, 'grill', 'pasta', 'salad') || /пица|ньоки|pizza/i.test(recipe.name);
   const isMain = recipe => ['lunch', 'dinner'].includes(recipe.category) && !hasTag(recipe, 'sweet');
 
-  // promo: points for offers per recipe name. light: prefer legumes, vegetables, fish and poultry.
-  function scoreMains(runs, previous, { promo, promoWeight = 1, light = false, avoid } = {}) {
+  // promo: points for offers per recipe name.
+  function scoreMains(runs, previous, { promo } = {}) {
     let score = 0;
-    if (promo) for (const run of runs) score += promoWeight * (promo.get(run.recipe.name) || 0) * run.length / 4;
+    if (promo) for (const run of runs) score += 2 * (promo.get(run.recipe.name) || 0) * run.length / 4;
     let slot = 0;
     const groups = runs.map(run => dishGroup(run.recipe));
     runs.forEach((run, index) => {
@@ -252,10 +252,8 @@
       // On working days cook in the evening and eat the rest the next day.
       if (slot % 2 === 0 && day > 0 && day < 5) score -= 8;
       if (index && groups[index] === groups[index - 1]) score -= 20;
-      if (light && ['mince', 'meat'].includes(groups[index])) score -= 14;
       if (bestFresh(run.recipe)) score -= 5 * (run.length - 2);
       if (previous.has(run.recipe.name)) score -= 3;
-      if (avoid?.has(run.recipe.name)) score -= 8;
       slot += run.length;
     });
     const count = test => runs.filter(test).length;
@@ -296,9 +294,9 @@
     day, items: [['Закуска', breakfasts[index]], ['Обяд', mains[index * 2]], ['Вечеря', mains[index * 2 + 1]]]
   }));
   const isFullWeek = plan => Array.isArray(plan) && plan.length === 7 && plan.every(day => Array.isArray(day?.items) && day.items.length === 3 && day.items.every(item => Array.isArray(item) && item[1]));
-  const planNames = plan => new Set(isFullWeek(plan) ? plan.flatMap(day => day.items.map(item => item[1])) : []);
+  const planNames = plan => new Set(Array.isArray(plan) ? plan.flatMap(day => day.items.map(item => item[1])) : []);
 
-  function createMenu(recipes, { cooks = 4, previous = null, offers = null, avoid = [], promoWeight = 1, light = false, random = Math.random } = {}) {
+  function createMenu(recipes, { cooks = 4, previous = null, offers = null, random = Math.random } = {}) {
     const breakfasts = recipes.filter(recipe => recipe.category === 'breakfast');
     const mains = recipes.filter(isMain);
     if (!breakfasts.length || !mains.length) return null;
@@ -307,25 +305,18 @@
     const promo = findOffer && new Map(recipes.map(recipe => [recipe.name, offerScore(recipe, findOffer)]));
     return toPlan(
       pickBest(breakfasts, [BREAKFAST_PATTERN], runs => scoreBreakfasts(runs, used), random),
-      pickBest(mains, PATTERNS[cooks] || PATTERNS[4], runs => scoreMains(runs, used, { promo, promoWeight, light, avoid: new Set(avoid) }), random)
+      pickBest(mains, PATTERNS[cooks] || PATTERNS[4], runs => scoreMains(runs, used, { promo }), random)
     );
   }
 
-  // Three different weeks to choose from.
-  function createVariants(recipes, options = {}) {
-    const promo = options.offers?.length > 0;
-    const kinds = [
-      { title: promo ? 'По промоциите' : 'Предложение 1', promoWeight: 2 },
-      { title: promo ? 'Други ястия' : 'Предложение 2', promoWeight: 0.7 },
-      { title: 'По-леко', promoWeight: 0.7, light: true }
-    ];
-    const variants = [];
-    for (const { title, ...kind } of kinds) {
-      const avoid = variants.flatMap(({ plan }) => mainNames(plan));
-      const plan = createMenu(recipes, { ...options, ...kind, avoid });
-      if (plan && !variants.some(variant => JSON.stringify(variant.plan) === JSON.stringify(plan))) variants.push({ title, plan });
-    }
-    return variants;
+  // Main products in the brochure and how many of our dishes use each of them.
+  const KEY_PRODUCTS = ['Кайма', 'Пилешко месо', 'Пуешко месо', 'Свинско месо', 'Телешко месо', 'Наденица', 'Риба', 'Риба тон', 'Картофи', 'Гъби', 'Зеле', 'Кисело зеле', 'Карфиол', 'Броколи', 'Спанак', 'Тиквички', 'Чушки', 'Леща', 'Боб', 'Нахут', 'Ориз', 'Спагети'];
+  function coverage(recipes, offers) {
+    const findOffer = createOfferFinder(offers);
+    const mains = recipes.filter(isMain);
+    return KEY_PRODUCTS.map(name => ({ name, offer: findOffer(name) })).filter(({ offer }) => offer).map(({ name, offer }) => ({
+      name, offer, dishes: mains.filter(recipe => (recipe.ingredients || []).some(item => findOffer(item.name) === offer)).length
+    }));
   }
 
   // Consecutive servings of the same dish are one cooking session.
@@ -392,5 +383,18 @@
     return { items, missing };
   }
 
-  globalThis.OurWeek = { PEOPLE, DAYS, CATEGORIES, classify, canonicalName, measure, scaleQuantity, createMenu, swapDish, mainRuns, breakfastRuns, isFullWeek, planNames, buildShopping, dishGroup, createVariants, createOfferFinder };
+  // The page applies a change at once with the same rules the server uses (api/weeks.js).
+  function applyWeekOp(week, op) {
+    const without = (list, id) => list.filter(value => value !== id);
+    switch (op.type) {
+      case 'check': return { ...week, checked: op.done ? [...without(week.checked, op.id), op.id] : without(week.checked, op.id) };
+      case 'add': return week.items.some(item => item.id === op.item.id) ? week : { ...week, items: [...week.items, op.item] };
+      case 'remove': return { ...week, items: week.items.filter(item => item.id !== op.id), checked: without(week.checked, op.id) };
+      case 'uncheck': return { ...week, checked: [] };
+      case 'plan': return op.onlyIfEmpty && week.plan ? week : { ...week, plan: op.plan, cooks: op.cooks, checked: op.checked || [] };
+      default: return week;
+    }
+  }
+
+  globalThis.OurWeek = { applyWeekOp, PEOPLE, DAYS, CATEGORIES, classify, canonicalName, measure, scaleQuantity, createMenu, swapDish, mainRuns, breakfastRuns, isFullWeek, planNames, buildShopping, dishGroup, coverage, createOfferFinder };
 })();

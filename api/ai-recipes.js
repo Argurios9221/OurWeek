@@ -45,9 +45,9 @@ function openedPages(content) {
 }
 const clip = (value, length) => String(value || '').trim().slice(0, length);
 
-export async function suggestRecipes({ offers, existing, client = new Anthropic({ timeout: 5 * 60 * 1000, maxRetries: 1 }), onCost = () => {} }) {
+export async function suggestRecipes({ offers, existing, focus = [], client = new Anthropic({ timeout: 5 * 60 * 1000, maxRetries: 1 }), onCost = () => {} }) {
   const offerNames = new Set(offers.map(offer => offer.name));
-  const messages = [{ role: 'user', content: `Current offers (name; price):\n${offers.map(offer => `${offer.name}; ${offer.price}`).join('\n')}\n\nDishes already in the collection, do not repeat them:\n${existing.join('\n')}` }];
+  const messages = [{ role: 'user', content: `Current offers (name; price):\n${offers.map(offer => `${offer.name}; ${offer.price}`).join('\n')}${focus.length ? `\n\nThe collection has too few dishes with these products, so look for them first:\n${focus.join('\n')}` : ''}\n\nDishes already in the collection, do not repeat them:\n${existing.join('\n')}` }];
   const pages = new Set();
   let container;
   let response;

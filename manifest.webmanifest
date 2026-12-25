@@ -1,1 +1,22 @@
-{"name":"Нашата седмица — меню и пазар","short_name":"Нашата седмица","lang":"bg","start_url":"./","display":"standalone","background_color":"#f4f6f2","theme_color":"#496540","icons":[]}
+{
+  "name": "Нашата седмица",
+  "short_name": "Седмица",
+  "lang": "bg",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#b92d1c",
+  "icons": [
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

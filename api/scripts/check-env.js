@@ -12,7 +12,7 @@ try {
   jsonParses = true;
 } catch { /* never print the environment value */ }
 const usersValid = Array.isArray(users) && users.length >= 2 && users.every(user =>
-  user?.email && !/example\.com/i.test(user.email) && /^\$2[aby]\$/.test(user.passwordHash || '') && !/REPLACE/i.test(user.passwordHash)
+  (user?.username || user?.email) && !/example\.com/i.test(user.email || '') && /^\$2[aby]\$/.test(user.passwordHash || '') && !/REPLACE/i.test(user.passwordHash)
 );
 const checks = [
   ['Mongo URI', parsedUri?.protocol === 'mongodb+srv:' && !!parsedUri.hostname && !!parsedUri.username && !!parsedUri.password && database === 'ourweek' && !uriHasExample],
@@ -24,6 +24,6 @@ for (const [label, passed] of checks) console.log(`${passed ? 'OK' : 'FIX'} ${la
 if (parsedUri) console.log(`  Scheme: ${parsedUri.protocol === 'mongodb+srv:' ? 'OK' : 'FIX'}; host: ${!!parsedUri.hostname ? 'OK' : 'FIX'}; username/password present: ${!!parsedUri.username && !!parsedUri.password ? 'yes' : 'no'}; database name: ${database === 'ourweek' ? 'ourweek' : database ? 'other' : 'missing'}; username/password placeholders: ${uriHasExample}`);
 if (jsonParses && Array.isArray(users)) {
   console.log(`Configured household accounts: ${users.length}`);
-  users.forEach((user, index) => console.log(`  Account ${index + 1}: email set ${!!user.email}; sample email ${/example\.com/i.test(user.email || '')}; bcrypt hash ${/^\$2[aby]\$/.test(user.passwordHash || '') ? 'OK' : 'FIX'}; hash length ${(user.passwordHash || '').length}`));
+  users.forEach((user, index) => console.log(`  Account ${index + 1}: username set ${!!(user.username || user.email)}; bcrypt hash ${/^\$2[aby]\$/.test(user.passwordHash || '') ? 'OK' : 'FIX'}; hash length ${(user.passwordHash || '').length}`));
 } else console.log('  APP_USERS_JSON could not be parsed; use one single-line JSON array.');
 if (!checks.every(([, passed]) => passed)) process.exitCode = 1;

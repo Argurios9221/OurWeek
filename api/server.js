@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { rateLimit } from 'express-rate-limit';
+import { importRecipeFromUrl } from './recipe-import.js';
 
 const required = ['MONGODB_URI', 'WEB_ORIGIN', 'APP_USERS_JSON', 'JWT_SECRET'];
 for (const name of required) {
@@ -28,6 +29,8 @@ if (!Array.isArray(users) || users.length < 1 || users.some(user => !(user.usern
 }
 const app = express();
 app.disable('x-powered-by');
+// Render puts a proxy in front of the API; without this every visitor shares one login limit.
+app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({ origin: process.env.WEB_ORIGIN.split(',').map(value => value.trim()), methods: ['GET', 'POST', 'PUT', 'DELETE'], allowedHeaders: ['Content-Type', 'Authorization'] }));
 app.use(express.json({ limit: '100kb' }));
@@ -50,13 +53,13 @@ recipeSchema.index({ name: 1 }, { unique: true });
 recipeSchema.index({ category: 1, tags: 1, name: 1 });
 const Recipe = mongoose.model('Recipe', recipeSchema);
 
-const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false });
+const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, skipSuccessfulRequests: true, standardHeaders: 'draft-8', legacyHeaders: false });
 app.post('/api/auth/login', limiter, async (req, res) => {
   const username = String(req.body?.username || req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
   const user = users.find(candidate => String(candidate.username || candidate.email).trim().toLowerCase() === username);
   const validPassword = await bcrypt.compare(password, user?.passwordHash || users[0].passwordHash);
-  if (!user || !validPassword) return res.status(401).json({ error: 'Username or password is incorrect.' });
+  if (!user || !validPassword) return res.status(401).json({ error: 'Грешно потребителско име или парола.' });
   const token = jwt.sign({ sub: username }, process.env.JWT_SECRET, { expiresIn: '8h', issuer: 'ourweek-api', audience: 'ourweek-app' });
   res.json({ token, expiresIn: 28800 });
 });
@@ -82,11 +85,13 @@ let offerCacheAt = 0;
 
 function classifyOffer(name, topic = '') {
   const text = `${topic} ${name}`.toLocaleLowerCase('bg');
-  if (/мес|пилеш|свинск|телешк|говежд|кайма|надениц|колбас|шунк|бекон|риба|филе елена|луканк/.test(text)) return 'meat';
+  if (/(?<!\p{L})мес(?:о|н)|пилеш|свинск|телешк|говежд|кайма|надениц|колбас|шунк|бекон|риба|филе елена|луканк/u.test(text)) return 'meat';
+  if (/фъстъчено масло|слънчогледово|кокосов|зехтин|смес за/.test(text)) return 'pantry';
+  if (/(?<!\p{L})чай(?!\p{L})|(?<!\p{L})сок(?!\p{L})/u.test(text)) return 'drinks';
   if (/мляко|сирене|кашкавал|масло|сметана|кисело|йогурт|яйц|извара|пудинг/.test(text)) return 'dairy';
   if (/хляб|печив|банич|кроасан|козунак|торта|пекарн|питк|багет/.test(text)) return 'bakery';
   if (/плод|зеленч|домати|краставиц|картоф|морков|чушк|банани|ябълк|мандарин|портокал|авокадо|салат|тиквич|лук|чесън|гъб|зеле|спанак/.test(text)) return 'produce';
-  if (/напит|вода|сок|кола|бира|пиво|вино|кафе|чай|енергий/.test(text)) return 'drinks';
+  if (/напит|(?<!\p{L})вода|(?<!\p{L})кола(?!\p{L})|бира|пиво|вино|кафе|енергий/u.test(text)) return 'drinks';
   if (/препарат|почист|пране|перил|тоалет|шампоан|козмет|паста за зъби|домаш|парксайд|parkside|дрех|пуловер|пантал|обув|играчк|градин|инструмент|кухненск/.test(text)) return 'household';
   if (/ориз|боб|леща|паста|макарон|брашно|олио|захар|подправ|замраз|сладк|шоколад|бисквит|чипс|ядки|мед|консерва|сос|фурми/.test(text)) return 'pantry';
   return 'other';
@@ -164,6 +169,20 @@ app.get('/api/offers', requireLogin, async (req, res) => {
     res.status(502).json({ error: 'Не успяхме да заредим актуалната брошура. Отвори официалната брошура на Lidl.' });
   }
 });
+const recipeImportLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: 'draft-8', legacyHeaders: false });
+app.post('/api/recipes/import', requireLogin, recipeImportLimiter, async (req, res, next) => {
+  const category = String(req.body?.category || '');
+  if (!categories.includes(category)) return res.status(400).json({ error: 'Избери категория: закуска, обяд или вечеря.' });
+  try {
+    const data = await importRecipeFromUrl(req.body?.url, category);
+    const recipe = await Recipe.create(data);
+    res.status(201).json(recipe);
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+    if (error?.code === 11000) return res.status(409).json({ error: 'Вече има рецепта с това име. Можеш да я намериш в колекцията.' });
+    next(error);
+  }
+});
 app.use('/api/recipes', requireLogin);
 app.get('/api/recipes', async (req, res, next) => {
   try {
@@ -174,7 +193,7 @@ app.get('/api/recipes', async (req, res, next) => {
       const safe = String(req.query.q).slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.name = { $regex: safe, $options: 'i' };
     }
-    const recipes = await Recipe.find(filter).sort({ category: 1, name: 1 }).limit(200).lean();
+    const recipes = await Recipe.find(filter).sort({ category: 1, name: 1 }).limit(1000).lean();
     res.json(recipes);
   } catch (error) { next(error); }
 });

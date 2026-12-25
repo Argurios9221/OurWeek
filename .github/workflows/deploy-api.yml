@@ -21,7 +21,10 @@ jobs:
           cache-dependency-path: api/package-lock.json
       - name: Install API dependencies
         run: npm ci --prefix api
+      - name: Run tests
+        run: node --test tests/*.test.mjs
       - name: Check JavaScript syntax
         run: |
           node --check api/server.js
+          node --check api/recipe-import.js
           node --check app.js

@@ -21,7 +21,7 @@ jobs:
       - name: Prepare static site files
         run: |
           mkdir site
-          cp index.html app.js styles.css manifest.webmanifest api-config.js site/
+          cp index.html logic.js app.js styles.css manifest.webmanifest api-config.js site/
           cp -R assets site/
       - name: Configure API endpoint
         env:

@@ -1,10 +1,21 @@
-﻿# OurWeek
+# OurWeek
 
 Mobile-friendly weekly menu and Lidl shopping list.
 
 ## Frontend
 
 The current frontend is a static site. Open `index.html` in a browser or run it with the VS Code Live Server extension.
+
+- `logic.js`: weekly menu planning and shopping quantities, without any page code.
+- `app.js`, `index.html`, `styles.css`: the interface.
+
+The menu is for two people. Main dishes are cooked 3, 4 or 5 times a week and each covers consecutive meals. The shopping list scales every recipe by its `servings`, so new recipes need a correct serving count.
+
+Menus, shopping ticks and manually added products are stored in the browser of each device.
+
+### Tests
+
+Run `npm install` in `api/` once, then `node --test tests/*.test.mjs` from the repository root.
 
 ## Recipe API (MongoDB)
 
@@ -25,7 +36,7 @@ The MongoDB URI, password hashes, and JWT secret belong only in the ignored loca
 GitHub Pages serves only the frontend. GitHub Actions cannot run a persistent Node.js API; it can trigger API deployments to Render. The repository includes `render.yaml` for a free Render web service. Render deploys the service after GitHub checks pass when the Blueprint is synced. Render's free service sleeps after 15 minutes without traffic, so its first request after inactivity can be slow.
 
 1. In Render, create a Blueprint from this repository and deploy `ourweek-api`. Enter `MONGODB_URI`, `APP_USERS_JSON`, and `JWT_SECRET` in the Render environment settings. Generate the two bcrypt hashes locally with `npm run hash-password`; never paste passwords into GitHub. Use `https://argurios9221.github.io` for `WEB_ORIGIN`.
-2. In Render's API service details, open **Connect â†’ Outbound** and add the listed IP ranges to MongoDB Atlas **Network Access**. Atlas must allow the Render service to connect to the database.
+2. In Render's API service details, open **Connect → Outbound** and add the listed IP ranges to MongoDB Atlas **Network Access**. Atlas must allow the Render service to connect to the database.
 3. Keep the Render Blueprint synced with this repository and set its deploy trigger to **After CI Checks Pass**. The API validation workflow runs on relevant changes; Render deploys after it succeeds.
 4. Set the GitHub Actions repository variable `OURWEEK_API_URL` to the API's HTTPS origin (for example, `https://ourweek-api.onrender.com`). This workflow injects it into `api-config.js` when Pages is deployed.
 5. Run the `Deploy weekly menu` workflow once from the Actions tab. Later pushes to `main` deploy the frontend; API changes deploy to Render after GitHub checks pass.

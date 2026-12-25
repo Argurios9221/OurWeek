@@ -1,83 +1,409 @@
-const plans=[
-[{day:'Понеделник',items:[['Закуска','Кисело мляко с овес и банан'],['Обяд','Пилешка супа'],['Вечеря','Мусака със салата']]},{day:'Вторник',items:[['Закуска','Земели със сирене и домат'],['Обяд','Супа от леща и спанак'],['Вечеря','Пиле с ориз и зеленчуци']]},{day:'Сряда',items:[['Закуска','Яйца със слайс и хляб'],['Обяд','Пилешка супа'],['Вечеря','Кюфтета с картофено пюре']]},{day:'Четвъртък',items:[['Закуска','Овес с ябълка и кисело мляко'],['Обяд','Леща със спанак'],['Вечеря','Ньоки с гъби и крема сирене']]},{day:'Петък',items:[['Закуска','Сандвичи с кашкавал'],['Обяд','Пилешка супа'],['Вечеря','Скара с готова салата']]},{day:'Събота',items:[['Закуска','Баница със сирене'],['Обяд','Свинско със зеле на фурна'],['Вечеря','Пица с тортила питки']]},{day:'Неделя',items:[['Закуска','Палачинки с кисело мляко'],['Обяд','Пълнени тиквички с кайма и кашкавал'],['Вечеря','Омлет със зеленчуци']]}],
-[{day:'Понеделник',items:[['Закуска','Овес с плод'],['Обяд','Супа топчета'],['Вечеря','Пълнени чушки с ориз и кайма']]},{day:'Вторник',items:[['Закуска','Яйца със слайс и хляб'],['Обяд','Яхния от леща и спанак'],['Вечеря','Свински пържоли с картофено пюре']]},{day:'Сряда',items:[['Закуска','Кисело мляко с банан'],['Обяд','Супа със спанак'],['Вечеря','Ньоки с чушка и крема сирене']]},{day:'Четвъртък',items:[['Закуска','Сандвичи със сирене'],['Обяд','Супа топчета'],['Вечеря','Пълнени тиквички с кайма и кашкавал']]},{day:'Петък',items:[['Закуска','Овес с ябълка'],['Обяд','Боб с наденица'],['Вечеря','Скара с готова салата']]},{day:'Събота',items:[['Закуска','Баница със сирене'],['Обяд','Зеле на фурна'],['Вечеря','Пица с тортила питки']]},{day:'Неделя',items:[['Закуска','Палачинки'],['Обяд','Кюфтета по чирпански'],['Вечеря','Салата и сандвичи']]}]
-];
-const recipes={
-'Кисело мляко с овес и банан':[['Кисело мляко','2 кофички'],['Овесени ядки','150 г'],['Банани','2 бр.']],
-'Овес с плод':[['Кисело мляко','2 кофички'],['Овесени ядки','150 г'],['Банани','2 бр.'],['Ябълки','2 бр.']],
-'Овес с ябълка и кисело мляко':[['Кисело мляко','2 кофички'],['Овесени ядки','150 г'],['Ябълки','2 бр.']],
-'Земели със сирене и домат':[['Земели','4 бр.'],['Сирене','150 г'],['Домати','2 бр.']],
-'Яйца със слайс и хляб':[['Яйца','4 бр.'],['Слайсове за сандвичи','100 г'],['Хляб','1 бр.']],
-'Сандвичи с кашкавал':[['Хляб със семена','1 пакет'],['Кашкавал','200 г'],['Домат','1 бр.']],
-'Сандвичи със сирене':[['Хляб със семена','1 пакет'],['Сирене','200 г'],['Домат','1 бр.']],
-'Палачинки с кисело мляко':[['Брашно','300 г'],['Яйца','3 бр.'],['Прясно мляко','500 мл'],['Кисело мляко','1 кофичка']],
-'Палачинки':[['Брашно','300 г'],['Яйца','3 бр.'],['Прясно мляко','500 мл'],['Банани','2 бр.']],
-'Пилешка супа':[['Пилешко месо','500 г'],['Картофи','3 бр.'],['Моркови','2 бр.'],['Лук','1 бр.'],['Фиде','100 г'],['Магданоз','1 връзка']],
-'Мусака със салата':[['Кайма','500 г'],['Картофи','1 кг'],['Лук','1 бр.'],['Яйца','2 бр.'],['Кисело мляко','1 кофичка'],['Домати','2 бр.'],['Краставица','1 бр.']],
-'Супа от леща и спанак':[['Леща','300 г'],['Спанак','200 г'],['Моркови','2 бр.'],['Лук','1 бр.'],['Домати консерва','1 бр.'],['Чесън','2 скилидки'],['Хляб','1 бр.']],
-'Пиле с ориз и зеленчуци':[['Пилешко месо','600 г'],['Ориз','300 г'],['Моркови','2 бр.'],['Лук','1 бр.'],['Замразени зеленчуци','300 г']],
-'Супа топчета':[['Кайма','350 г'],['Ориз','100 г'],['Яйце','1 бр.'],['Моркови','2 бр.'],['Лук','1 бр.'],['Кисело мляко','1 кофичка'],['Хляб','1 бр.']],
-'Кюфтета с картофено пюре':[['Кайма','500 г'],['Яйца','1 бр.'],['Лук','1 бр.'],['Картофи','1 кг'],['Прясно мляко','200 мл'],['Масло','50 г'],['Салатен микс','1 пакет']],
-'Леща със спанак':[['Леща','300 г'],['Спанак','200 г'],['Моркови','2 бр.'],['Лук','1 бр.'],['Домати консерва','1 бр.'],['Хляб','1 бр.']],
-'Яхния от леща и спанак':[['Леща','300 г'],['Спанак','200 г'],['Моркови','2 бр.'],['Лук','1 бр.'],['Домати консерва','1 бр.']],
-'Супа със спанак':[['Спанак','250 г'],['Картофи','3 бр.'],['Моркови','2 бр.'],['Лук','1 бр.'],['Ориз','100 г'],['Кисело мляко','1 кофичка']],
-'Ньоки с гъби и крема сирене':[['Ньоки','500 г'],['Гъби','300 г'],['Крема сирене','150 г'],['Чесън','2 скилидки']],
-'Ньоки с чушка и крема сирене':[['Ньоки','500 г'],['Червена чушка','2 бр.'],['Крема сирене','150 г']],
-'Скара с готова салата':[['Скара (кюфтета/наденица)','600 г'],['Готова салата','1 опаковка'],['Хляб','1 бр.']],
-'Свинско със зеле на фурна':[['Свинско за готвене','700 г'],['Зеле','1 глава'],['Домати консерва','1 бр.'],['Лук','1 бр.']],
-'Пица с тортила питки':[['Тортила питки','1 пакет'],['Кашкавал','200 г'],['Доматено пюре','1 буркан'],['Слайсове/шунка','150 г'],['Гъби','150 г']],
-'Пълнени тиквички с кайма и кашкавал':[['Тиквички','4 бр.'],['Кайма','400 г'],['Кашкавал','200 г'],['Домати','2 бр.'],['Лук','1 бр.']],
-'Пълнени чушки с ориз и кайма':[['Чушки','6 бр.'],['Кайма','400 г'],['Ориз','200 г'],['Лук','1 бр.'],['Домати консерва','1 бр.'],['Кисело мляко','1 кофичка']],
-'Свински пържоли с картофено пюре':[['Свински пържоли','600 г'],['Картофи','1 кг'],['Прясно мляко','200 мл'],['Масло','50 г']],
-'Боб с наденица':[['Боб','400 г'],['Наденица','300 г'],['Моркови','2 бр.'],['Лук','1 бр.'],['Домати консерва','1 бр.']],
-'Зеле на фурна':[['Зеле','1 глава'],['Домати консерва','1 бр.'],['Лук','1 бр.']],
-'Кюфтета по чирпански':[['Кайма','500 г'],['Картофи','500 г'],['Моркови','2 бр.'],['Лук','1 бр.'],['Домати консерва','1 бр.']]
+const L = window.OurWeek;
+const $ = selector => document.querySelector(selector);
+const STATE_KEY = 'our-week-v2';
+const RECIPES_KEY = 'our-week-recipes';
+const TOKEN_KEY = 'ourweek-token';
+const apiBase = (window.OURWEEK_API_URL || '').replace(/\/$/, '');
+const mealLabels = { breakfast: 'Закуска', lunch: 'Обяд', dinner: 'Вечеря' };
+const tagLabels = Object.fromEntries([...document.querySelectorAll('#filterTag option')].filter(option => option.value).map(option => [option.value, option.textContent]));
+const offerLabels = { produce: 'Плодове и зеленчуци', meat: 'Месо и риба', dairy: 'Млечни и яйца', bakery: 'Хляб и печива', pantry: 'Основни храни и замразени', drinks: 'Напитки', household: 'За дома и лична грижа', other: 'Други оферти' };
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+
+function readStored(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+const state = readStored(STATE_KEY, {});
+state.manual = Array.isArray(state.manual) ? state.manual : [];
+state.menuHistory = (Array.isArray(state.menuHistory) ? state.menuHistory : []).filter(entry => entry?.name && L.isFullWeek(entry.plan));
+state.checks ||= {};
+state.cooks = [3, 4, 5].includes(state.cooks) ? state.cooks : 4;
+let recipes = readStored(RECIPES_KEY, []);
+let recipesReady = recipes.length > 0;
+let offers = null;
+let token = sessionStorage.getItem(TOKEN_KEY) || '';
+const openRecipes = new Set();
+const save = () => localStorage.setItem(STATE_KEY, JSON.stringify(state));
+
+const activeMenu = () => state.menuHistory.find(entry => entry.id === state.activeMenuId);
+const currentPlan = () => activeMenu()?.plan || (L.isFullWeek(state.plan) ? state.plan : null);
+const checksKey = () => activeMenu()?.id || 'draft';
+const checks = () => (state.checks[checksKey()] ||= {});
+
+/* ---------- Loading ---------- */
+let pending = 0;
+function track(change) { pending += change; $('#progress').hidden = pending === 0; }
+async function withBusy(button, label, work) {
+  const text = button.textContent;
+  button.disabled = true;
+  button.classList.add('busy');
+  button.textContent = label;
+  try { return await work(); } finally { button.disabled = false; button.classList.remove('busy'); button.textContent = text; }
+}
+const skeleton = (count, className) => `<div class="${className}" aria-busy="true">${'<div class="skeleton"></div>'.repeat(count)}</div>`;
+
+async function api(path, options = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) };
+  track(1);
+  try {
+    let response;
+    // The free server can take about a minute to wake up.
+    try { response = await fetch(apiBase + path, { ...options, headers, signal: AbortSignal.timeout(120000) }); }
+    catch { throw new Error('Няма връзка със сървъра. Провери интернет и опитай отново.'); }
+    const data = response.status === 204 ? null : await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = new Error(data?.error || `Грешка от сървъра (${response.status}).`);
+      error.status = response.status;
+      if (response.status === 401 && path !== '/api/auth/login') endSession('Сесията е изтекла. Влез отново.');
+      throw error;
+    }
+    return data;
+  } finally { track(-1); }
+}
+
+let toastTimer;
+function toast(message, action, onAction) {
+  const root = $('#toast');
+  root.querySelector('span').textContent = message;
+  const button = root.querySelector('button');
+  button.hidden = !action;
+  button.textContent = action || '';
+  button.onclick = () => { root.hidden = true; onAction?.(); };
+  root.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { root.hidden = true; }, action ? 9000 : 3000);
+}
+
+/* ---------- Menu ---------- */
+const dayName = slot => L.DAYS[Math.floor(slot / 2)].toLocaleLowerCase('bg');
+const meal = slot => (slot % 2 ? 'вечеря' : 'обяд');
+function setPlan(plan) {
+  state.plan = plan;
+  state.activeMenuId = '';
+  state.checks.draft = {};
+  save();
+  renderAll();
+}
+function replacePlan(plan, message, cooks = state.cooks) {
+  const before = { plan: state.plan, activeMenuId: state.activeMenuId, draft: state.checks.draft };
+  setPlan(plan);
+  toast(message, 'Върни', () => {
+    Object.assign(state, { plan: before.plan, activeMenuId: before.activeMenuId, cooks });
+    state.checks.draft = before.draft || {};
+    save();
+    renderAll();
+  });
+}
+const swapButton = (kind, run) => `<button class="swap" data-kind="${kind}" data-start="${run.start}" aria-label="Смени ${escapeHtml(run.name)}">Смени</button>`;
+function renderMenu() {
+  const plan = currentPlan();
+  const entry = activeMenu();
+  $('#weekTitle').textContent = entry?.name || 'Меню за седмицата';
+  $('#makeList').textContent = entry ? 'Към списъка за пазар' : 'Направи кошница и запази';
+  $('#makeList').disabled = !plan;
+  $('#generate').disabled = !recipesReady;
+  $('#cooks').value = state.cooks;
+  $('#menuArchive').innerHTML = `<option value="">${entry ? 'Текущо меню' : 'Избери меню'}</option>` + [...state.menuHistory].reverse().map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+  $('#menuArchive').value = entry?.id || '';
+  if (!plan) {
+    $('#weekSummary').textContent = recipesReady ? 'Добави поне една закуска и едно основно ястие в „Рецепти“.' : 'Зареждам рецептите…';
+    $('#week').innerHTML = recipesReady ? '' : skeleton(4, 'week-skeleton');
+    return;
+  }
+  const mains = L.mainRuns(plan);
+  const free = L.DAYS.filter((_, day) => !mains.some(run => Math.floor(run.start / 2) === day)).map(day => day.toLocaleLowerCase('bg'));
+  $('#weekSummary').textContent = `Готвите ${mains.length} пъти.${free.length ? ` Без готвене: ${free.join(', ')}.` : ''}`;
+  $('#week').innerHTML = `
+    <div class="days">${L.DAYS.map((day, index) => `<span style="--s:${index * 2 + 1}">${['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'][index]}<i>${day}</i></span>`).join('')}</div>
+    <div class="mains">${mains.map(run => {
+    const end = run.start + run.length - 1;
+    return `<article style="--s:${run.start + 1};--n:${run.length}"><button class="dish" data-name="${escapeHtml(run.name)}">${escapeHtml(run.name)}</button><p>Сготви ${dayName(run.start).startsWith('в') ? 'във' : 'в'} ${dayName(run.start)} за ${meal(run.start)}, ${run.portions} порции</p>${run.length > 1 ? `<p>Стига до ${dayName(end)}, ${meal(end)}</p>` : ''}${swapButton('main', run)}</article>`;
+  }).join('')}</div>
+    <h2>Закуски</h2>
+    <div class="breakfasts">${L.breakfastRuns(plan).map(run => `<article style="--s:${run.start * 2 + 1};--n:${run.length * 2}"><button class="dish" data-name="${escapeHtml(run.name)}">${escapeHtml(run.name)}</button><p>${L.DAYS[run.start]}${run.length > 1 ? ` – ${L.DAYS[run.start + run.length - 1].toLocaleLowerCase('bg')}` : ''}</p>${swapButton('breakfast', run)}</article>`).join('')}</div>`;
+}
+$('#week').onclick = event => {
+  const dish = event.target.closest('.dish');
+  if (dish) {
+    openRecipes.add(dish.dataset.name);
+    for (const id of ['#filterCategory', '#filterTag']) $(id).value = '';
+    $('#filterScope').value = 'week';
+    showTab('recipes');
+    [...document.querySelectorAll('.recipe-card')].find(card => card.dataset.name === dish.dataset.name)?.scrollIntoView({ block: 'start' });
+    return;
+  }
+  const swap = event.target.closest('.swap');
+  if (!swap) return;
+  const plan = L.swapDish(currentPlan(), swap.dataset.kind, Number(swap.dataset.start), recipes);
+  if (plan) replacePlan(plan, 'Ястието е сменено.');
+  else toast('Няма друго подходящо ястие в колекцията.');
+};
+function newMenu(previousCooks) {
+  const plan = L.createMenu(recipes, { cooks: state.cooks, previous: currentPlan() });
+  if (!plan) return toast('Добави поне една закуска и едно основно ястие.');
+  if (currentPlan()) replacePlan(plan, 'Готово е ново меню.', previousCooks);
+  else setPlan(plan);
+}
+$('#generate').onclick = () => newMenu();
+$('#cooks').onchange = event => { const previousCooks = state.cooks; state.cooks = Number(event.target.value); save(); if (recipesReady) newMenu(previousCooks); };
+$('#menuArchive').onchange = event => { state.activeMenuId = event.target.value; save(); renderAll(); };
+$('#makeList').onclick = () => {
+  if (activeMenu()) return showTab('shop');
+  $('#menuName').value = `Седмица от ${new Date().toLocaleDateString('bg-BG', { day: 'numeric', month: 'long' })}`;
+  $('#saveMessage').textContent = '';
+  $('#saveDialog').showModal();
+  $('#menuName').select();
+};
+$('#saveCancel').onclick = () => $('#saveDialog').close();
+$('#saveForm').onsubmit = event => {
+  event.preventDefault();
+  const name = $('#menuName').value.trim();
+  if (name.length < 2) { $('#saveMessage').textContent = 'Името трябва да е поне 2 символа.'; return; }
+  if (state.menuHistory.some(entry => entry.name.toLocaleLowerCase('bg') === name.toLocaleLowerCase('bg'))) { $('#saveMessage').textContent = 'Вече има меню с това име.'; return; }
+  const entry = { id: `menu-${Date.now()}`, name, createdAt: new Date().toISOString(), plan: structuredClone(currentPlan()) };
+  state.checks[entry.id] = { ...state.checks.draft };
+  state.menuHistory = [...state.menuHistory, entry].slice(-30);
+  state.activeMenuId = entry.id;
+  const kept = new Set(['draft', ...state.menuHistory.map(item => item.id)]);
+  for (const key of Object.keys(state.checks)) if (!kept.has(key)) delete state.checks[key];
+  save();
+  $('#saveDialog').close();
+  renderAll();
+  showTab('shop');
 };
 
-const key='our-week-v2';
-let state=JSON.parse(localStorage.getItem(key)||'{}');
-let plan=state.plan||plans[0];
-let recipeToken=sessionStorage.getItem('ourweek-token')||'';
-window.dbRecipes=[];
-window.weekendOffers=[];
-const apiBase=(window.OURWEEK_API_URL||'').replace(/\/$/,'');
-const labelCategory={breakfast:'Закуска',lunch:'Обяд',dinner:'Вечеря'};
-const labelTag={vegetarian:'Вегетарианско',chicken:'Пилешко',pork:'Свинско',beef:'Телешко',sweet:'Сладко',salad:'Салати',soup:'Супи',grill:'Скара',fish:'Риба',legumes:'Бобови',pasta:'Паста',snack:'Закуски',other:'Друго'};
-const shoppingCategories=[{id:'produce',label:'Зеленчуци и плодове'},{id:'meat',label:'Месо'},{id:'dairy',label:'Млечни'},{id:'other',label:'Други'}];
-const offerCategoryLabels={produce:'Плодове и зеленчуци',meat:'Месо и риба',dairy:'Млечни и яйца',bakery:'Хляб и печива',pantry:'Основни храни и замразени',drinks:'Напитки',household:'За дома и лична грижа',other:'Други оферти'};
-const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-function save(){localStorage.setItem(key,JSON.stringify(state))}
-function classifyShoppingItem(name){const value=String(name||'').toLocaleLowerCase('bg');if(/пилеш|свинск|телешк|говежд|кайм|месо|надениц|колбас|шунк|бекон|риба|кюфтет|ребра/.test(value))return'meat';if(/мляко|сирене|кашкавал|масло|сметан|яйц|извара|крем сирене|крема сирене|кисело/.test(value))return'dairy';if(/домат|крастав|картоф|морков|чушк|банан|ябъл|мандарин|портокал|авокадо|салат|тиквич|лук|чесън|гъб|зеле|спанак|плод|зеленчук|магданоз|лимон|ягод|грозде|круша|прасков/.test(value))return'produce';return'other'}
-function normalizeShoppingList(){const all=(Array.isArray(state.list)?state.list:[]).flatMap(group=>Array.isArray(group?.[1])?group[1]:[]);const rows=new Map();for(const item of all){const name=String(item?.[0]||'').trim();if(!name)continue;const qty=String(item?.[1]||'').trim();const category=shoppingCategories.some(x=>x.id===item?.[2])?item[2]:classifyShoppingItem(name);const id=name.toLocaleLowerCase('bg');if(!rows.has(id))rows.set(id,[name,qty,category]);else if(qty&&!rows.get(id)[1].split(' + ').includes(qty))rows.get(id)[1]=[rows.get(id)[1],qty].filter(Boolean).join(' + ')}state.list=shoppingCategories.map(category=>[category.label,[...rows.values()].filter(item=>item[2]===category.id)]);return state.list}
-function renderMeals(){document.querySelector('#mealGrid').innerHTML=plan.map(day=>`<article class="day"><h3>${escapeHtml(day.day)}</h3>${day.items.map(([type,name])=>`<div class="meal"><time>${escapeHtml(type)}</time><span>${escapeHtml(name)}</span></div>`).join('')}</article>`).join('');document.querySelector('#mealCount').textContent=`${plan.length} дни · ${plan.reduce((sum,day)=>sum+day.items.length,0)} хранения`}
-function renderList(){const list=normalizeShoppingList();save();const root=document.querySelector('#shoppingList');root.innerHTML=list.filter(([,items])=>items.length).map(([category,items])=>`<section class="shopping-category"><h3>${escapeHtml(category)}</h3>${items.map(([name,quantity])=>{const id=name.toLocaleLowerCase('bg');return `<label class="item ${state.checked?.[id]?'done':''}"><input type="checkbox" data-id="${escapeHtml(id)}" ${state.checked?.[id]?'checked':''}><span>${escapeHtml(name)}${quantity?` <small>· ${escapeHtml(quantity)}</small>`:''}</span></label>`}).join('')}</section>`).join('');const count=list.reduce((sum,[,items])=>sum+items.length,0);document.querySelector('#emptyList').hidden=count>0;document.querySelector('#countBadge').textContent=count;root.querySelectorAll('input[type="checkbox"]').forEach(input=>input.onchange=()=>{state.checked={...state.checked,[input.dataset.id]:input.checked};save();renderList()})}
-function addShoppingItem(name,quantity='',category=classifyShoppingItem(name)){const normalized=normalizeShoppingList();const id=name.toLocaleLowerCase('bg');let existing=normalized.flatMap(([,items])=>items).find(item=>item[0].toLocaleLowerCase('bg')===id);if(existing){if(quantity&&!existing[1].split(' + ').includes(quantity))existing[1]=[existing[1],quantity].filter(Boolean).join(' + ')}else{const group=normalized.find(([,items],index)=>shoppingCategories[index].id===category);group[1].push([name,quantity,category])}state.list=normalized;save();renderList()}
-function makeShopping(){const name=window.prompt('Дай уникално име на това меню за архива:');if(name===null)return;const normalized=name.trim();if(normalized.length<2){window.alert('Името трябва да съдържа поне 2 символа.');return}const history=(Array.isArray(state.menuHistory)?state.menuHistory:[]).filter(entry=>entry.name);if(history.some(entry=>entry.name.trim().toLocaleLowerCase('bg')===normalized.toLocaleLowerCase('bg'))){window.alert('Вече има запазено меню с това име. Избери друго уникално име.');return}if(!hasFullWeek(plan)){window.alert('Менюто трябва да има 7 дни и по 3 хранения, за да се запази.');return}archiveNamedMenu(normalized,plan);const tally=new Map();plan.forEach(day=>day.items.forEach(([,meal])=>{const dbRecipe=window.dbRecipes.find(recipe=>recipe.name===meal);const ingredients=dbRecipe?.ingredients?.map(item=>[item.name,item.quantity])||recipes[meal]||[];ingredients.forEach(([name,quantity])=>{const id=name.toLocaleLowerCase('bg');if(!tally.has(id))tally.set(id,{name,quantities:[]});if(quantity&&!tally.get(id).quantities.includes(quantity))tally.get(id).quantities.push(quantity)})}));state.list=shoppingCategories.map(category=>[category.label,[...tally.values()].filter(item=>classifyShoppingItem(item.name)===category.id).map(item=>[item.name,item.quantities.join(' + '),category.id])]);state.checked={};save();renderList();document.querySelector('[data-tab="shop"]').click()}
-function showLogin(message=''){document.querySelector('#loginGate').hidden=false;document.querySelector('#appShell').hidden=true;document.querySelector('#loginError').textContent=message}
-function showApp(){document.querySelector('#loginGate').hidden=true;document.querySelector('#appShell').hidden=false}
-function endSession(message=''){recipeToken='';sessionStorage.removeItem('ourweek-token');showLogin(message)}
-async function api(path,options={}){const headers={'Content-Type':'application/json',...(options.headers||{})};if(recipeToken)headers.Authorization=`Bearer ${recipeToken}`;let response;try{response=await fetch(`${apiBase}${path}`,{...options,headers})}catch{throw new Error('Няма връзка със сървъра. Провери интернет и опитай отново.')}const data=response.status===204?null:await response.json().catch(()=>null);if(!response.ok){const error=new Error(data?.error||`Грешка от сървъра (${response.status}).`);error.status=response.status;if(response.status===401&&path!=='/api/auth/login')endSession('Сесията е изтекла. Влез отново.');throw error}return data}
-function menuRecipeNames(){return new Set(plan.flatMap(day=>day.items.map(([,name])=>name)))}
-function createMenuFromCatalog(){const shuffle=items=>{const result=[...items];for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]]}return result};const choose=category=>{const pool=shuffle(window.dbRecipes.filter(recipe=>recipe.category===category));return Array.from({length:7},(_,i)=>pool[i%pool.length]).filter(Boolean)};const breakfasts=choose('breakfast'),lunches=choose('lunch'),dinners=choose('dinner');if(!breakfasts.length||!lunches.length||!dinners.length)return null;return ['Понеделник','Вторник','Сряда','Четвъртък','Петък','Събота','Неделя'].map((day,index)=>({day,items:[['Закуска',breakfasts[index].name],['Обяд',lunches[index].name],['Вечеря',dinners[index].name]]}))}
-function hasFullWeek(menu){return Array.isArray(menu)&&menu.length===7&&menu.every(day=>Array.isArray(day.items)&&day.items.length===3&&day.items.every(item=>Array.isArray(item)&&item[1]))}
-function renderMenuArchive(){const select=document.querySelector('#menuArchive');if(!select)return;const history=(Array.isArray(state.menuHistory)?state.menuHistory:[]).filter(entry=>entry.name&&hasFullWeek(entry.plan));select.innerHTML='<option value="">Текущо меню</option>'+[...history].reverse().map(entry=>{const date=new Date(entry.createdAt);const label=`${entry.name} · ${Number.isNaN(date.getTime())?'запазено меню':date.toLocaleDateString('bg-BG')}`;return `<option value="${escapeHtml(entry.id)}">${escapeHtml(label)}</option>`}).join('');select.value=state.activeMenuId||''}
-function archiveNamedMenu(name,menu){const history=(Array.isArray(state.menuHistory)?state.menuHistory:[]).filter(entry=>entry.name&&hasFullWeek(entry.plan));const entry={id:`menu-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,name,createdAt:new Date().toISOString(),plan:JSON.parse(JSON.stringify(menu))};state.menuHistory=[...history,entry].slice(-30);state.activeMenuId=entry.id;save();renderMenuArchive();return entry}
-function openArchivedMenu(id){const entry=(state.menuHistory||[]).find(item=>item.id===id&&item.name&&hasFullWeek(item.plan));state.activeMenuId=entry?.id||'';plan=entry?entry.plan:(state.plan||plan);renderMeals();renderRecipes();document.querySelector('#weekTitle').textContent=entry?entry.name:'Меню за седмицата';renderMenuArchive();save()}
-function renderRecipes(){const category=document.querySelector('#filterCategory').value;const tag=document.querySelector('#filterTag').value;const names=menuRecipeNames();const rows=window.dbRecipes.filter(recipe=>names.has(recipe.name)&&(!category||recipe.category===category)&&(!tag||(recipe.tags||[]).includes(tag)));document.querySelector('#recipeCards').innerHTML=rows.length?rows.map(recipe=>`<article class="recipe-card"><div><span class="eyebrow">${escapeHtml(labelCategory[recipe.category]||recipe.category)}</span><h3>${escapeHtml(recipe.name)}</h3><div class="recipe-tags">${(recipe.tags||[]).map(item=>`<span>${escapeHtml(labelTag[item]||item)}</span>`).join('')}</div></div><details><summary>Продукти и приготвяне</summary><ul>${(recipe.ingredients||[]).map(item=>`<li>${escapeHtml(item.name)}${item.quantity?` — ${escapeHtml(item.quantity)}`:''}</li>`).join('')}</ul><ol>${(recipe.instructions||[]).map(step=>`<li>${escapeHtml(step)}</li>`).join('')}</ol></details>${/^https?:\/\//i.test(recipe.source||'')?`<a class="recipe-source" href="${escapeHtml(recipe.source)}" target="_blank" rel="noopener noreferrer">Източник и вдъхновение ↗</a>`:''}</article>`).join(''):'<p class="empty">Няма рецепти в колекцията за ястията от това меню. Натисни „Ново меню“ или добави липсващите рецепти.</p>'}
-async function loadRecipes(){window.dbRecipes=await api('/api/recipes');const names=new Set(window.dbRecipes.map(recipe=>recipe.name));if(!hasFullWeek(plan)||plan.some(day=>day.items.some(([,name])=>!names.has(name)))){const replacement=createMenuFromCatalog();if(replacement){plan=replacement;state.plan=plan;state.activeMenuId='';state.list=[];state.checked={};save();renderMeals();renderList();document.querySelector('#weekTitle').textContent='Меню за седмицата'}}renderMenuArchive();renderRecipes()}
-function renderOffers(){const root=document.querySelector('#offerList');const query=document.querySelector('#offerSearch').value.trim().toLocaleLowerCase('bg');const category=document.querySelector('#offerCategoryFilter').value;const filtered=window.weekendOffers.filter(offer=>(!category||offer.category===category)&&(!query||`${offer.name} ${offer.topic||''}`.toLocaleLowerCase('bg').includes(query)));const order=Object.keys(offerCategoryLabels);root.innerHTML=filtered.length?order.map(id=>{const group=filtered.filter(offer=>offer.category===id);return group.length?`<section class="offer-group"><h3>${escapeHtml(offerCategoryLabels[id])}<span>${group.length}</span></h3><div class="offer-cards">${group.map(offer=>{const index=window.weekendOffers.indexOf(offer);return `<article class="offer-card"><img src="${escapeHtml(offer.image)}" alt="${escapeHtml(offer.name)} от брошурата" loading="lazy"><div class="offer-copy"><strong>${escapeHtml(offer.name)}</strong><span>${escapeHtml(offer.measure||'')} · ${escapeHtml(offer.price||'Провери цена в Lidl')}</span>${offer.previousPrice?`<small>Редовна цена: <del>${escapeHtml(offer.previousPrice)}</del></small>`:''}<small>${escapeHtml(offer.validity||'Периодът е посочен в брошурата')}${offer.lidlPlus?' · Lidl Plus':''}${offer.url?` · <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener">Провери ↗</a>`:''}</small></div><button class="primary add-offer" data-index="${index}">В кошницата</button></article>`}).join('')}</div></section>`:''}).join(''):'<p class="empty">Няма намерени оферти. Промени търсенето или категорията.</p>';document.querySelector('#offerStatus').textContent=`Показани ${filtered.length} от ${window.weekendOffers.length} оферти.`;root.querySelectorAll('.add-offer').forEach(button=>button.onclick=()=>{const offer=window.weekendOffers[Number(button.dataset.index)];if(!offer)return;addShoppingItem(offer.name,offer.measure||'',classifyShoppingItem(`${offer.topic||''} ${offer.name}`));button.textContent='Добавено ✓';setTimeout(()=>button.textContent='В кошницата',1200)})}
-async function loadOffers(forceRefresh=false){const button=document.querySelector('#loadOffers');button.disabled=true;document.querySelector('#offerDates').textContent='Зареждаме актуалните оферти от брошурата…';try{const result=await api(forceRefresh?'/api/offers?refresh=1':'/api/offers');window.weekendOffers=result.offers||[];document.querySelector('#offerCount').textContent=window.weekendOffers.length;const from=new Date(`${result.weekend.from}T12:00:00`),to=new Date(`${result.weekend.to}T12:00:00`);const range=from.toLocaleDateString('bg-BG')===to.toLocaleDateString('bg-BG')?from.toLocaleDateString('bg-BG'):`${from.toLocaleDateString('bg-BG')} – ${to.toLocaleDateString('bg-BG')}`;document.querySelector('#offerDates').textContent=`За пазаруване през уикенда ${range}. Показани ${window.weekendOffers.length} оферти${result.weekendFiltered?' с валидност за този уикенд':''}.`;renderOffers()}catch(error){document.querySelector('#offerDates').textContent=error.message;document.querySelector('#offerList').innerHTML='<p class="empty">Отвори актуалната брошура на Lidl или опитай отново след малко.</p>'}finally{button.disabled=false}}
+/* ---------- Shopping ---------- */
+function shoppingItems() {
+  const plan = currentPlan();
+  const built = plan && recipesReady ? L.buildShopping(plan, recipes) : { items: [], missing: [] };
+  const done = checks();
+  return {
+    missing: built.missing,
+    items: [...built.items.map(item => ({ ...item, done: !!done[item.id] })), ...state.manual.map((item, index) => ({ ...item, id: `manual-${index}`, manual: index }))]
+  };
+}
+function renderShopping() {
+  const { items, missing } = shoppingItems();
+  const left = items.filter(item => !item.done && item.category !== 'spices').length;
+  $('#countBadge').textContent = left;
+  $('#countBadge').hidden = !left;
+  $('#shopSummary').textContent = items.length ? `Остават ${left} продукта, без подправките.` : '';
+  $('#shopMissing').hidden = !missing.length;
+  $('#shopMissing').textContent = `Няма рецепта за: ${missing.join(', ')}. Продуктите им не са в списъка.`;
+  const spicesOpen = $('.spices')?.open;
+  $('#shoppingList').innerHTML = items.length ? L.CATEGORIES.map(({ id, label }) => {
+    const group = items.filter(item => item.category === id);
+    if (!group.length) return '';
+    const rows = group.map(item => `<div class="item${item.done ? ' done' : ''}"><label><input type="checkbox" data-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}><span>${escapeHtml(item.name)}</span><b>${escapeHtml(item.quantity)}</b></label>${item.manual === undefined ? '' : `<button class="remove" data-index="${item.manual}" aria-label="Махни ${escapeHtml(item.name)}">Махни</button>`}</div>`).join('');
+    return id === 'spices' ? `<details class="spices"${spicesOpen ? ' open' : ''}><summary>${label}: провери какво имаш (${group.length})</summary>${rows}</details>` : `<section><h2>${label}</h2>${rows}</section>`;
+  }).join('') : recipesReady ? '<p class="empty">Направи меню и продуктите ще се появят тук.</p>' : skeleton(6, 'list-skeleton');
+}
+$('#shoppingList').onchange = event => {
+  const { id } = event.target.dataset;
+  if (id.startsWith('manual-')) state.manual[Number(id.slice(7))].done = event.target.checked;
+  else checks()[id] = event.target.checked;
+  save();
+  renderShopping();
+};
+$('#shoppingList').onclick = event => {
+  const button = event.target.closest('.remove');
+  if (!button) return;
+  const index = Number(button.dataset.index);
+  const [removed] = state.manual.splice(index, 1);
+  save();
+  renderShopping();
+  toast(`${removed.name} е махнат от списъка.`, 'Върни', () => { state.manual.splice(index, 0, removed); save(); renderShopping(); });
+};
+function addManual(name, quantity, category = L.classify(name)) {
+  state.manual.push({ name, quantity, category, done: false });
+  save();
+  renderShopping();
+}
+$('#addItemForm').onsubmit = event => {
+  event.preventDefault();
+  const name = $('#newItem').value.trim();
+  if (!name) return;
+  addManual(name, $('#newQty').value.trim());
+  event.target.reset();
+  $('#newItem').focus();
+};
+$('#clearChecks').onclick = () => { state.checks[checksKey()] = {}; state.manual.forEach(item => { item.done = false; }); save(); renderShopping(); };
+$('#copyList').onclick = async () => {
+  const { items } = shoppingItems();
+  if (!items.length) return;
+  const text = L.CATEGORIES.map(({ id, label }) => {
+    const group = items.filter(item => item.category === id && !item.done);
+    return group.length ? `${label}\n${group.map(item => `☐ ${item.name}${item.quantity ? `: ${item.quantity}` : ''}`).join('\n')}` : '';
+  }).filter(Boolean).join('\n\n');
+  try { await navigator.clipboard.writeText(text); toast('Списъкът е копиран.'); } catch { toast('Браузърът не разреши копиране.'); }
+};
 
-document.querySelectorAll('.tab').forEach(button=>button.onclick=()=>{document.querySelectorAll('.tab,.panel').forEach(element=>element.classList.remove('active'));button.classList.add('active');document.getElementById(button.dataset.tab).classList.add('active');if(button.dataset.tab==='recipes')renderRecipes();if(button.dataset.tab==='lidl'&&!window.weekendOffers.length)loadOffers()});
-document.querySelector('#generate').onclick=()=>{const replacement=createMenuFromCatalog();if(!replacement){document.querySelector('#recipeMessage').textContent='Добави поне по една рецепта за закуска, обяд и вечеря.';document.querySelector('[data-tab="recipes"]').click();return}plan=replacement;state.plan=plan;state.activeMenuId='';state.list=[];state.checked={};save();renderMeals();renderList();renderRecipes();document.querySelector('#weekTitle').textContent='Меню за седмицата';renderMenuArchive()};
-document.querySelector('#menuArchive').onchange=event=>openArchivedMenu(event.target.value);
-document.querySelector('#makeList').onclick=makeShopping;
-document.querySelector('#addItemForm').onsubmit=event=>{event.preventDefault();const name=document.querySelector('#newItem').value.trim();const quantity=document.querySelector('#newQty').value.trim();const category=document.querySelector('#newCategory').value;addShoppingItem(name,quantity,category);event.target.reset()};
-document.querySelector('#clearChecks').onclick=()=>{state.checked={};save();renderList()};
-document.querySelector('#copyList').onclick=async()=>{const list=normalizeShoppingList().filter(([,items])=>items.length);if(!list.length)return;const text='Пазар за седмицата · LIDL\n'+list.map(([category,items])=>`\n${category}\n${items.map(([name,quantity])=>`☐ ${name}${quantity?` — ${quantity}`:''}`).join('\n')}`).join('\n');try{await navigator.clipboard.writeText(text);document.querySelector('#copyList').textContent='Копирано ✓';setTimeout(()=>document.querySelector('#copyList').textContent='Копирай списъка',1600)}catch{alert('Копирането не е разрешено от браузъра.')}};
-document.querySelector('#offerSearch').oninput=renderOffers;document.querySelector('#offerCategoryFilter').onchange=renderOffers;document.querySelector('#loadOffers').onclick=()=>loadOffers(true);
-document.querySelector('#filterCategory').onchange=renderRecipes;document.querySelector('#filterTag').onchange=renderRecipes;
-document.querySelector('#recipeLogin').onsubmit=async event=>{event.preventDefault();const error=document.querySelector('#loginError');error.textContent='';try{const result=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:document.querySelector('#loginUsername').value,password:document.querySelector('#loginPassword').value})});recipeToken=result.token;sessionStorage.setItem('ourweek-token',recipeToken);await loadRecipes();showApp();document.querySelector('#loginPassword').value='';loadOffers()}catch(reason){if(recipeToken)endSession();error.textContent=reason.message}};
-document.querySelector('#appLogout').onclick=()=>endSession('Излезе от приложението.');
-function initialize(){renderMeals();renderList();renderMenuArchive();if(recipeToken){showApp();loadRecipes().catch(error=>{if(error.status!==401)document.querySelector('#recipeMessage').textContent=error.message});loadOffers()}else showLogin()}
-initialize();
+/* ---------- Recipes ---------- */
+function renderRecipes() {
+  const root = $('#recipeCards');
+  if (!recipesReady) { root.innerHTML = skeleton(4, 'recipe-cards'); return; }
+  const plan = currentPlan();
+  const runs = plan ? [...L.breakfastRuns(plan), ...L.mainRuns(plan)] : [];
+  const [scope, category, tag] = ['#filterScope', '#filterCategory', '#filterTag'].map(id => $(id).value);
+  const rows = recipes.filter(recipe => (scope === 'all' || runs.some(run => run.name === recipe.name)) && (!category || recipe.category === category) && (!tag || recipe.tags?.includes(tag)));
+  root.innerHTML = rows.length ? rows.map(recipe => {
+    const run = scope === 'week' && runs.find(item => item.name === recipe.name);
+    const servings = recipe.servings || L.PEOPLE;
+    const portions = run ? run.portions : servings;
+    return `<details class="recipe-card" data-name="${escapeHtml(recipe.name)}"${openRecipes.has(recipe.name) ? ' open' : ''}><summary><strong>${escapeHtml(recipe.name)}</strong><span>${portions} порции · ${escapeHtml([mealLabels[recipe.category], ...(recipe.tags || []).map(item => tagLabels[item] || item)].join(', '))}</span></summary>
+      <ul>${(recipe.ingredients || []).map(item => `<li>${escapeHtml(item.name)}<b>${escapeHtml(L.scaleQuantity(item.quantity, portions / servings))}</b></li>`).join('')}</ul>
+      <ol>${(recipe.instructions || []).map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol>
+      ${/^https?:\/\//i.test(recipe.source || '') ? `<a href="${escapeHtml(recipe.source)}" target="_blank" rel="noopener noreferrer">Източник</a>` : ''}</details>`;
+  }).join('') : '<p class="empty">Няма рецепти за този избор.</p>';
+}
+$('#recipeCards').addEventListener('toggle', event => { const { name } = event.target.dataset; if (event.target.open) openRecipes.add(name); else openRecipes.delete(name); }, true);
+for (const id of ['#filterScope', '#filterCategory', '#filterTag']) $(id).onchange = renderRecipes;
+
+function storeRecipes(next) {
+  recipes = next;
+  recipesReady = true;
+  try { localStorage.setItem(RECIPES_KEY, JSON.stringify(recipes)); } catch { /* The copy only speeds up the next start. */ }
+}
+// Older versions kept one mixed list; keep only what was added by hand or from offers.
+function migrateOldList() {
+  if (!Array.isArray(state.list)) return;
+  const known = new Set(recipes.flatMap(recipe => (recipe.ingredients || []).map(item => item.name.toLocaleLowerCase('bg'))));
+  for (const [name, quantity] of state.list.flatMap(group => (Array.isArray(group?.[1]) ? group[1] : []))) {
+    if (name && !known.has(String(name).toLocaleLowerCase('bg'))) state.manual.push({ name: String(name), quantity: String(quantity || ''), category: L.classify(name), done: false });
+  }
+  delete state.list;
+  delete state.checked;
+  save();
+}
+async function loadRecipes() {
+  storeRecipes(await api('/api/recipes'));
+  migrateOldList();
+  if (!currentPlan()) {
+    const plan = L.createMenu(recipes, { cooks: state.cooks });
+    if (plan) { state.plan = plan; save(); }
+  }
+  renderAll();
+}
+const afterAdding = recipe => { storeRecipes([...recipes, recipe]); $('#filterScope').value = 'all'; openRecipes.add(recipe.name); renderAll(); };
+$('#recipeImportForm').onsubmit = event => {
+  event.preventDefault();
+  const message = $('#recipeImportMessage');
+  message.textContent = '';
+  withBusy($('#recipeImportButton'), 'Чета страницата…', async () => {
+    try {
+      const recipe = await api('/api/recipes/import', { method: 'POST', body: JSON.stringify({ url: $('#recipeImportUrl').value.trim(), category: $('#recipeImportCategory').value }) });
+      afterAdding(recipe);
+      event.target.reset();
+      message.textContent = `„${recipe.name}“ е добавена. Провери продуктите и порциите (${recipe.servings}).`;
+    } catch (error) { message.textContent = error.message; }
+  });
+};
+const lines = id => $(id).value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+$('#recipeForm').onsubmit = event => {
+  event.preventDefault();
+  const message = $('#recipeMessage');
+  message.textContent = '';
+  const body = {
+    name: $('#recipeName').value.trim(), category: $('#recipeCategory').value, servings: Number($('#recipeServings').value),
+    tags: [...document.querySelectorAll('#recipeTag input:checked')].map(input => input.value),
+    ingredients: lines('#recipeIngredients').map(line => { const [name, ...rest] = line.split(/\s+[—–-]\s+/); return { name, quantity: rest.join(' - ') }; }),
+    instructions: lines('#recipeInstructions'), source: ''
+  };
+  withBusy($('#recipeButton'), 'Запазвам…', async () => {
+    try {
+      const recipe = await api('/api/recipes', { method: 'POST', body: JSON.stringify(body) });
+      afterAdding(recipe);
+      event.target.reset();
+      message.textContent = `„${recipe.name}“ е добавена.`;
+    } catch (error) { message.textContent = error.message; }
+  });
+};
+
+/* ---------- Offers ---------- */
+$('#offerCategoryFilter').innerHTML = '<option value="">Всички категории</option>' + Object.entries(offerLabels).map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
+function renderOffers() {
+  if (!offers) return;
+  const query = $('#offerSearch').value.trim().toLocaleLowerCase('bg');
+  const category = $('#offerCategoryFilter').value;
+  const shown = offers.filter(offer => (!category || offer.category === category) && (!query || `${offer.name} ${offer.topic || ''}`.toLocaleLowerCase('bg').includes(query)));
+  $('#offerStatus').textContent = `Показани ${shown.length} от ${offers.length} оферти.`;
+  $('#offerList').innerHTML = shown.length ? Object.entries(offerLabels).map(([id, label]) => {
+    const group = shown.filter(offer => offer.category === id);
+    return group.length ? `<h2>${label}</h2><div class="offers">${group.map(offer => `<article class="offer"><img src="${escapeHtml(offer.image)}" alt="" loading="lazy" width="84" height="84"><div><strong>${escapeHtml(offer.name)}</strong><p><b>${escapeHtml(offer.price || 'Виж цената')}</b>${offer.previousPrice ? ` <del>${escapeHtml(offer.previousPrice)}</del>` : ''} ${escapeHtml(offer.measure || '')}</p><p>${escapeHtml(offer.validity || '')} <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener">Виж</a></p></div><button class="secondary" data-index="${offers.indexOf(offer)}">Добави в списъка</button></article>`).join('')}</div>` : '';
+  }).join('') : '<p class="empty">Няма такива оферти.</p>';
+}
+$('#offerList').onclick = event => {
+  const offer = offers?.[Number(event.target.closest('button')?.dataset.index)];
+  if (!offer) return;
+  const category = { drinks: 'other', household: 'other' }[offer.category] || offer.category;
+  addManual(offer.name, offer.measure || '', category);
+  toast(`${offer.name} е в списъка.`);
+};
+let offersLoading = false;
+async function loadOffers(refresh = false) {
+  if (offersLoading) return;
+  offersLoading = true;
+  $('#offerDates').textContent = 'Зареждам офертите…';
+  $('#offerStatus').textContent = '';
+  $('#offerList').innerHTML = skeleton(6, 'offers');
+  await withBusy($('#loadOffers'), 'Зареждам…', async () => {
+    try {
+      const result = await api(`/api/offers${refresh ? '?refresh=1' : ''}`);
+      offers = result.offers || [];
+      const [from, to] = [result.weekend.from, result.weekend.to].map(date => new Date(`${date}T12:00:00`).toLocaleDateString('bg-BG', { day: 'numeric', month: 'long' }));
+      $('#offerDates').textContent = `За уикенда ${from === to ? from : `${from} – ${to}`}.`;
+      renderOffers();
+    } catch (error) {
+      $('#offerDates').textContent = error.message;
+      if (offers) renderOffers(); else $('#offerList').innerHTML = '<p class="empty">Натисни „Обнови“, за да опиташ пак.</p>';
+    }
+  });
+  offersLoading = false;
+}
+$('#offerSearch').oninput = renderOffers;
+$('#offerCategoryFilter').onchange = renderOffers;
+$('#loadOffers').onclick = () => loadOffers(true);
+
+/* ---------- Session and navigation ---------- */
+function renderAll() { renderMenu(); renderShopping(); renderRecipes(); }
+function showTab(id) {
+  document.querySelectorAll('.panel').forEach(panel => panel.classList.toggle('active', panel.id === id));
+  document.querySelectorAll('.tab').forEach(tab => { const on = tab.dataset.tab === id; tab.classList.toggle('active', on); if (on) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current'); });
+  scrollTo(0, 0);
+  if (id === 'recipes') renderRecipes();
+  if (id === 'lidl' && !offers) loadOffers();
+}
+document.querySelectorAll('.tab').forEach(tab => { tab.onclick = () => showTab(tab.dataset.tab); });
+function showApp(on) { $('#loginGate').hidden = on; $('#appShell').hidden = !on; }
+function endSession(message = '') {
+  token = '';
+  sessionStorage.removeItem(TOKEN_KEY);
+  showApp(false);
+  $('#loginError').textContent = message;
+}
+$('#appLogout').onclick = () => endSession();
+$('#recipeLogin').onsubmit = event => {
+  event.preventDefault();
+  const message = $('#loginError');
+  message.textContent = '';
+  const slow = setTimeout(() => { message.textContent = 'Сървърът се събужда. Първото влизане може да отнеме около минута.'; }, 4000);
+  withBusy($('#loginButton'), 'Влизам…', async () => {
+    try {
+      const result = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: $('#loginUsername').value, password: $('#loginPassword').value }) });
+      token = result.token;
+      sessionStorage.setItem(TOKEN_KEY, token);
+      $('#loginPassword').value = '';
+      message.textContent = '';
+      start();
+    } catch (error) { message.textContent = error.message; } finally { clearTimeout(slow); }
+  });
+};
+function start() {
+  showApp(true);
+  renderAll();
+  loadRecipes().catch(error => {
+    if (error.status === 401) return;
+    if (!recipesReady) $('#weekSummary').textContent = error.message;
+    toast(error.message, 'Опитай пак', start);
+  });
+}
+if (token) start(); else showApp(false);

@@ -8,7 +8,7 @@ import mongoose from 'mongoose';
 import { rateLimit } from 'express-rate-limit';
 import { importRecipeFromUrl } from './recipe-import.js';
 import { RESERVE_USD, saveRecipes, suggestRecipes } from './ai-recipes.js';
-import { countProducts, saveProducts, savedOffers } from './products.js';
+import { saveProducts, savedOffers } from './products.js';
 import { registerWeeks } from './weeks.js';
 
 const required = ['MONGODB_URI', 'WEB_ORIGIN', 'APP_USERS_JSON', 'JWT_SECRET'];
@@ -17,10 +17,10 @@ for (const name of required) {
 }
 if (process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must be at least 32 characters.');
 
-const categories = ['breakfast', 'lunch', 'dinner'];
-const tags = ['vegetarian', 'chicken', 'pork', 'beef', 'sweet', 'salad', 'soup', 'grill', 'fish', 'legumes', 'pasta', 'snack', 'other'];
-const categoryLabels = { breakfast: 'Закуска', lunch: 'Обяд', dinner: 'Вечеря' };
-const tagLabels = { vegetarian: 'Вегетарианско', chicken: 'Пилешко', pork: 'Свинско', beef: 'Телешко', sweet: 'Сладко', salad: 'Салати', soup: 'Супи', grill: 'Скара', fish: 'Риба', legumes: 'Бобови', pasta: 'Паста', snack: 'Закуски', other: 'Друго' };
+const categories = ['breakfast', 'lunch', 'dinner', 'side'];
+const tags = ['vegetarian', 'chicken', 'pork', 'beef', 'sweet', 'salad', 'soup', 'grill', 'fish', 'legumes', 'pasta', 'snack', 'light', 'other'];
+const categoryLabels = { breakfast: 'Закуска', lunch: 'Обяд', dinner: 'Вечеря', side: 'Салата' };
+const tagLabels = { vegetarian: 'Вегетарианско', chicken: 'Пилешко', pork: 'Свинско', beef: 'Телешко', sweet: 'Сладко', salad: 'Салати', soup: 'Супи', grill: 'Скара', fish: 'Риба', legumes: 'Бобови', pasta: 'Паста', snack: 'Закуски', light: 'Леко', other: 'Друго' };
 let users;
 try {
   users = JSON.parse(process.env.APP_USERS_JSON);
@@ -50,7 +50,9 @@ const recipeSchema = new mongoose.Schema({
   ingredients: { type: [ingredientSchema], default: [] },
   instructions: { type: [{ type: String, trim: true, maxlength: 1000 }], default: [] },
   servings: { type: Number, default: 2, min: 1, max: 30 },
-  source: { type: String, trim: true, default: '', maxlength: 300 }
+  source: { type: String, trim: true, default: '', maxlength: 300 },
+  // Added for trying; the menu offers one such recipe a week until it has been cooked.
+  trial: { type: Boolean }
 }, { timestamps: true, versionKey: false });
 recipeSchema.index({ name: 1 }, { unique: true });
 recipeSchema.index({ category: 1, tags: 1, name: 1 });
@@ -211,9 +213,11 @@ app.get('/api/offers', requireLogin, async (req, res) => {
 const recipeImportLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: 'draft-8', legacyHeaders: false });
 app.post('/api/recipes/import', requireLogin, recipeImportLimiter, async (req, res, next) => {
   const category = String(req.body?.category || '');
-  if (!categories.includes(category)) return res.status(400).json({ error: 'Избери категория: закуска, обяд или вечеря.' });
+  if (!categories.includes(category)) return res.status(400).json({ error: 'Избери категория: закуска, обяд, вечеря или салата.' });
   try {
     const data = await importRecipeFromUrl(req.body?.url, category);
+    // The menu puts light dishes at dinner, so an explicit choice of dinner is kept as a tag.
+    if (category === 'dinner') data.tags = [...new Set([...data.tags, 'light'])];
     const recipe = await Recipe.create(data);
     res.status(201).json(recipe);
   } catch (error) {
@@ -263,7 +267,10 @@ app.delete('/api/recipes/:id', async (req, res, next) => {
 });
 
 /* AI recipe search. It runs in the background because it can take minutes. */
-const AI_BUDGET_USD = Number(process.env.AI_BUDGET_USD || 20);
+// The API bills in dollars; the household budget is in euro. ECB rate of 18 December 2026.
+const USD_PER_EUR = 1.07;
+const AI_BUDGET_EUR = Number(process.env.AI_BUDGET_EUR || 20);
+const AI_BUDGET_USD = AI_BUDGET_EUR * USD_PER_EUR;
 const AiUsage = mongoose.model('AiUsage', new mongoose.Schema({ _id: String, spentUsd: { type: Number, default: 0 } }, { versionKey: false }));
 let aiJob = { status: 'idle' };
 
@@ -287,8 +294,8 @@ async function runAiSearch(focus) {
 
 app.get('/api/ai', requireLogin, async (_req, res, next) => {
   try {
-    const [usage, products] = await Promise.all([AiUsage.findById('total').lean(), countProducts()]);
-    res.json({ ...aiJob, products, enabled: Boolean(process.env.ANTHROPIC_API_KEY), spentUsd: Math.round((usage?.spentUsd || 0) * 100) / 100, budgetUsd: AI_BUDGET_USD });
+    const usage = await AiUsage.findById('total').lean();
+    res.json({ ...aiJob, enabled: Boolean(process.env.ANTHROPIC_API_KEY), spentEur: Math.round((usage?.spentUsd || 0) / USD_PER_EUR * 100) / 100, budgetEur: AI_BUDGET_EUR });
   } catch (error) { next(error); }
 });
 app.post('/api/ai', requireLogin, async (req, res, next) => {

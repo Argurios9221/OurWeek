@@ -16,6 +16,11 @@ test('turns changes into atomic updates', () => {
   assert.deepEqual(weekUpdate({ type: 'plan', plan, cooks: 9, onlyIfEmpty: true }).filter, { plan: null });
   assert.equal(weekUpdate({ type: 'plan', plan }).update.$set.cooks, 4);
 });
+test('keeps the side salad of a dinner', () => {
+  const withSide = plan.map(day => ({ ...day, items: [day.items[0], day.items[1], ['Вечеря', 'В', 'Салата']] }));
+  assert.deepEqual(weekUpdate({ type: 'plan', plan: withSide }).plan, withSide);
+  assert.deepEqual(weekUpdate({ type: 'plan', plan }).plan, plan);
+});
 test('rejects malformed and injected changes', () => {
   for (const op of [null, {}, { type: 'check', id: { $ne: 1 } }, { type: 'add', item: { id: 'a' } }, { type: 'plan', plan: plan.slice(1) }, { type: 'plan', plan: [...plan.slice(1), { day: 'x', items: [['a', { $gt: '' }]] }] }]) assert.equal(weekUpdate(op), null);
 });

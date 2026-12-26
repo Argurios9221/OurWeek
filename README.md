@@ -9,7 +9,9 @@ The current frontend is a static site. Open `index.html` in a browser or run it 
 - `logic.js`: weekly menu planning and shopping quantities, without any page code.
 - `app.js`, `index.html`, `styles.css`: the interface.
 
-The menu is for two people. Main dishes are cooked 3, 4 or 5 times a week and each covers consecutive meals. The shopping list scales every recipe by its `servings`, so new recipes need a correct serving count.
+Breakfast is for one person, lunch and dinner are for two. Lunch is a filling dish; dinner is a light one (`mealOf` in `logic.js`: soups, light salads, light meatless dishes and everything tagged `light`) with a side salad (category `side`). They are cooked together 3, 4 or 5 times a week, and no dish lasts more than two days. With three cookings, Sunday's dishes are made on Friday. Breakfast alternates between eggs with bacon, a smoothie and porridge.
+
+Recipes with `trial: true` (found by AI or added for trying) are new until they have been in the menu of an earlier week. Each menu has exactly one new recipe; the rest are known ones. The menu page can replace only the breakfasts, lunches or dinners. The shopping list scales every recipe by its `servings`, so new recipes need a correct serving count.
 
 Each week (keyed by its Monday) is one document in the `weeks` collection: menu, ticks and manually added products. It is shared by all signed-in devices. Changes show at once, are sent as small atomic updates (`api/weeks.js`), and wait in the browser when there is no connection. Open pages refresh every 15 seconds. A replaced menu moves to the week's `history` with its ticks (last 10) and can be restored; swapping one dish or undoing does not add to it.
 
@@ -21,7 +23,7 @@ Every downloaded offer is copied to the `products` collection with its price his
 
 Menus use the offers valid for the coming weekend. Dishes with discounted main products score higher.
 
-`api/ai-recipes.js` searches the web for new recipes that match the offers. It needs `ANTHROPIC_API_KEY` in the Render environment. Spending is estimated in the `aiusages` collection and new searches stop at `AI_BUDGET_USD` (default 20, in total). Also set a spend limit in the Claude Console. Every found recipe is saved to the collection automatically. The button appears only when a main brochure product has fewer than two dishes in the collection.
+`api/ai-recipes.js` searches the web for new recipes that match the offers. It needs `ANTHROPIC_API_KEY` in the Render environment. Spending is estimated in the `aiusages` collection and new searches stop at `AI_BUDGET_EUR` (default 20, in total). The app shows euro; the API bills in dollars, converted with `USD_PER_EUR` in `api/server.js`. Also set a spend limit in the Claude Console. Every found recipe is saved to the collection automatically. The button appears only when a main brochure product has fewer than two dishes in the collection, or when there are no new recipes left to try.
 
 The background photo is by Jérémy-Günther-Heinz Jähnick, CC BY-SA 3.0; keep the credit in the page footer.
 

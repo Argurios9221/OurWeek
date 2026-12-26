@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 const MODEL = 'claude-opus-5-6';
-const RECIPE_TAGS = ['vegetarian', 'chicken', 'pork', 'beef', 'salad', 'soup', 'grill', 'fish', 'legumes', 'pasta', 'other'];
+const RECIPE_TAGS = ['vegetarian', 'chicken', 'pork', 'beef', 'salad', 'soup', 'grill', 'fish', 'legumes', 'pasta', 'light', 'other'];
 // Dollars per million tokens. The higher fallback-model price is used so that spending is never underestimated.
 const PRICE = { input: 5, cacheWrite: 6.25, cacheRead: 0.5, output: 25 };
 const SEARCH_PRICE = 0.01;
@@ -20,7 +20,8 @@ const schema = object({
 });
 
 const system = `You find home recipes for a Bulgarian couple who shop once a week, only at Lidl Bulgaria.
-They cook 3 to 5 times a week and eat each main dish in several consecutive meals, so prefer dishes that keep and reheat well.
+They cook 3 to 5 times a week and eat each dish on two days, so prefer dishes that keep and reheat well.
+Lunch is the main meal: a filling dish with protein, carbohydrates and vegetables. Dinner is lighter, such as a soup, a filling salad or a light vegetable, egg or fish dish; use category "dinner" and the tag "light" for those. Return both kinds.
 Use web search to find real published recipes whose main ingredients are among the current offers, and open the page of each recipe you choose. Bulgarian sites are preferred.
 Return up to 4 main dishes that differ in main ingredient. Leave out a dish rather than guess: every one needs a page you actually opened, given exactly in sourceUrl.
 Write everything in Bulgarian. Take ingredients and quantities from the page. Use г, кг, мл, л, бр., с.л. or ч.л.; one product per ingredient, with a simple generic name such as "Кайма" or "Домати" and no brand. Write the steps briefly in your own words, not copied.
@@ -75,7 +76,7 @@ export async function suggestRecipes({ offers, existing, focus = [], client = ne
     servings: Math.min(30, Math.max(1, Math.round(recipe.servings) || 4)),
     ingredients: (recipe.ingredients || []).map(item => ({ name: clip(item.name, 100), quantity: clip(item.quantity, 60) })).filter(item => item.name).slice(0, 40),
     instructions: (recipe.instructions || []).map(step => clip(step, 1000)).filter(Boolean).slice(0, 30),
-    source: String(recipe.sourceUrl || ''), offers: (recipe.offers || []).filter(name => offerNames.has(name))
+    trial: true, source: String(recipe.sourceUrl || ''), offers: (recipe.offers || []).filter(name => offerNames.has(name))
   })).filter(recipe => recipe.name.length > 1 && !known.has(recipe.name.toLocaleLowerCase('bg')) && recipe.ingredients.length > 1 && recipe.instructions.length
     // A source the search never returned would be invented.
     && recipe.source.length <= 300 && pages.has(normalizeUrl(recipe.source)));

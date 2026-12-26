@@ -26,4 +26,3 @@ export async function savedOffers(from, to) {
   const products = await Product.find({ 'offer.validFrom': { $lte: to }, 'offer.validTo': { $gte: from } }, 'offer').lean();
   return products.map(product => product.offer);
 }
-export const countProducts = () => Product.estimatedDocumentCount();

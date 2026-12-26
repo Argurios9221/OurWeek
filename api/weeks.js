@@ -17,9 +17,10 @@ const categories = ['produce', 'meat', 'dairy', 'bakery', 'pantry', 'spices', 'o
 const text = (value, length) => (typeof value === 'string' ? value.trim().slice(0, length) : '');
 export const isMonday = id => /^\d{4}-\d{2}-\d{2}$/.test(id) && !Number.isNaN(Date.parse(id)) && new Date(`${id}T00:00:00Z`).getUTCDay() === 1;
 
+// Each meal is [label, dish], with the side salad as an optional third value.
 function cleanPlan(plan) {
   if (!Array.isArray(plan) || plan.length !== 7) return null;
-  const days = plan.map(day => ({ day: text(day?.day, 20), items: Array.isArray(day?.items) ? day.items.map(item => [text(item?.[0], 20), text(item?.[1], 120)]) : [] }));
+  const days = plan.map(day => ({ day: text(day?.day, 20), items: Array.isArray(day?.items) ? day.items.map(item => [text(item?.[0], 20), text(item?.[1], 120), text(item?.[2], 120)].filter((value, index) => index < 2 || value)) : [] }));
   return days.every(day => day.day && day.items.length === 3 && day.items.every(([type, name]) => type && name)) ? days : null;
 }
 

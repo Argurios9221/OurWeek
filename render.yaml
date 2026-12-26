@@ -17,7 +17,7 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
-      - key: AI_BUDGET_USD
+      - key: AI_BUDGET_EUR
         value: "20"
       - key: WEB_ORIGIN
         value: https://argurios9221.github.io

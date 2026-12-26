@@ -48,17 +48,17 @@ main{width:min(calc(100% - 40px),1240px);margin:190px auto 0}
 .week-switch [aria-pressed=true]{background:var(--blue);color:#fff}.week-switch button:focus-visible{outline-offset:-4px}
 .head .week-offers{display:inline-block;padding:4px 12px;border-radius:3px;background:var(--red);color:#fff;font-weight:700}.head .week-offers:empty{display:none}
 
-.week-labels,.day{display:grid;grid-template-columns:150px repeat(3,minmax(0,1fr));column-gap:28px}
-.week-labels{padding:0 16px 8px;font-weight:700;color:var(--soft)}
-.day{padding:18px 16px;border-top:1.5px solid var(--line)}
+.swap-meals{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:20px}.swap-meals span{font-weight:600;color:var(--soft)}
+.swap-meals button{min-height:48px;padding:8px 18px;border:1.5px solid var(--blue);border-radius:8px;background:#fff;color:var(--blue);font-weight:700}.swap-meals button:hover{background:var(--tint)}
+.day{display:grid;grid-template-columns:150px repeat(3,minmax(0,1fr));column-gap:28px;padding:18px 16px;border-top:1.5px solid var(--line)}
 .day h2 span{display:block;margin-top:3px;font-size:15px;font-weight:400;color:var(--soft)}
 .day.today{background:var(--tint);border-radius:10px;border-top-color:transparent}.day.today h2{color:var(--blue)}
-.meal{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.meal .type{display:none}
-.meal p{margin-top:4px;font-size:15px;color:var(--soft)}
-.dish{padding:0;border:0;background:none;text-align:left;font-size:18px;line-height:1.25;font-weight:700;overflow-wrap:anywhere}.dish:hover{text-decoration:underline}
-.cook .dish{font-size:20px;font-weight:800}.again .dish{font-weight:400;color:var(--soft)}
-.meal .cook-note{display:inline-block;padding:1px 8px;border-radius:3px;background:var(--yellow);color:var(--ink);font-weight:700}
-.deals{display:flex;flex-wrap:wrap;gap:4px 12px}
+.meal{display:flex;flex-direction:column;align-items:flex-start}
+.type{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:14px;color:var(--soft)}.type b{font-weight:600}
+.kind{padding:0 7px;border-radius:4px;background:#e6ebf1;color:var(--ink);font-weight:600}
+.kind.poultry{background:#ffe9b8}.kind.meat,.kind.mince{background:#fbdcd6}.kind.fish{background:#cfe6fb}.kind.legumes{background:#eadfcf}.kind.vegetarian{background:#d8efd2}.kind.soup{background:#ffdfc2}.kind.new{background:var(--blue);color:#fff}
+.dish,.side{padding:3px 0;border:0;background:none;text-align:left;line-height:1.25;overflow-wrap:anywhere}.dish{font-size:18px;font-weight:700}.side{font-size:16px;color:var(--soft)}.dish:hover,.side:hover{text-decoration:underline}
+.again .dish{font-weight:400}
 .swap,.delete{min-height:44px;padding:0;border:0;background:none;color:var(--blue);font-weight:600;font-size:15px;text-decoration:underline;text-underline-offset:3px}.delete{display:block;color:#b00710}
 .history{margin:0 0 22px}#historyList{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px;padding:4px 0 14px}
 #historyList article{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:10px;background:#fff}#historyList p{font-size:15px;color:var(--soft)}#historyList ul{list-style:none;padding:0;display:grid;gap:8px}#historyList li b{display:block;font-size:15px;font-weight:600;color:var(--soft)}#historyList button{margin-top:auto}
@@ -81,7 +81,7 @@ summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:700}
 .empty{padding:36px 16px;text-align:center;background:var(--tint);border-radius:10px;margin-bottom:20px}
 
 .filters{display:flex;gap:10px;margin-bottom:22px}
-.recipe-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;margin-bottom:28px}
+#recipeCards h2{margin:0 0 10px}.recipe-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;margin-bottom:28px}
 .recipe-card{padding:8px 18px;border:1.5px solid var(--line);border-radius:10px;scroll-margin-top:84px}.recipe-card[open]{border-color:var(--blue);padding-bottom:18px}
 .recipe-card summary strong{font-size:20px;font-weight:800}.recipe-card summary span{display:block;color:var(--soft);font-weight:400;font-size:15px}
 .recipe-card ul{list-style:none;padding:0;margin:6px 0 16px}.recipe-card ul li{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--line)}.recipe-card li b{text-align:right}
@@ -100,7 +100,7 @@ mark{display:inline-block;padding:1px 7px;border-radius:3px;background:var(--yel
 .discount{display:inline-block;padding:1px 6px;border-radius:3px;background:var(--red);color:#fff;font-style:normal;font-weight:800;white-space:nowrap}
 .bill{margin-bottom:26px;padding:18px 20px;border-radius:10px;background:var(--yellow)}.bill strong{display:block;margin:4px 0;font-size:38px;line-height:1.1;font-weight:800}.bill p{font-size:15px;max-width:75ch}
 .item b small{font-weight:400}
-.item i{font-style:normal;font-size:15px;color:var(--soft)}
+.item i{display:block;font-style:normal;font-size:14px;line-height:1.3;color:var(--soft)}
 .item small{display:block;margin-top:3px;font-size:14px;color:var(--soft)}.item small .discount{margin:0 4px 0 -3px}.item.done small{text-decoration:none}
 .offer .price{display:flex;align-items:flex-end;margin:6px 0}.offer .price mark{padding:4px 12px;font-size:25px;line-height:1.1}.offer .price del{display:block;font-size:14px;font-weight:600}.offer .price .discount{margin:0 0 6px -4px;font-size:16px}
 .ai{margin-bottom:22px;display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;padding:20px;border-radius:10px;background:var(--yellow)}#aiResults{grid-column:1/-1;display:grid;gap:10px}#aiResults:empty{display:none}.ai .recipe-card{background:#fff}
@@ -117,11 +117,11 @@ mark{display:inline-block;padding:1px 7px;border-radius:3px;background:var(--yel
   .logout{flex:none;margin:0;padding:4px;font-size:14px;min-height:54px}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
   main{width:100%;margin-top:210px}.panel{padding:20px 16px 28px;border-radius:14px 14px 0 0}
-  .week-labels{display:none}
-  .day{grid-template-columns:1fr;row-gap:10px;padding:16px 0}.day.today{margin:0 -10px;padding:16px 10px}
+  .swap-meals{display:grid;grid-template-columns:repeat(3,1fr)}.swap-meals span{grid-column:1/-1}.swap-meals button{padding:8px 4px}
+  .day{grid-template-columns:1fr;row-gap:4px;padding:14px 0}.day.today{margin:0 -10px;padding:14px 10px}
   .day h2 span{display:inline;margin-left:8px}
-  .meal{display:grid;grid-template-columns:70px minmax(0,1fr) auto;column-gap:10px;align-items:baseline}.meal .type{display:block;font-size:15px;color:var(--soft)}
-  .swap{margin:-10px 0}
+  .dish,.side{width:100%;min-height:32px}.dish{font-size:17px}
+  .swap{display:none}
   .menu-tools label{max-width:none}.menu-tools .primary{width:100%}
   .groups{columns:1}.recipe-cards{grid-template-columns:1fr}.ai{grid-template-columns:1fr}
 }
